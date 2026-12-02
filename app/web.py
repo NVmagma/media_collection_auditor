@@ -494,7 +494,7 @@ def filesystem_stages(state, config, *, max_entries=None):
     settings = {**os.environ, **config}
     sections = {"Waiting": "first_seen", "Holding": "queued",
                 "Removal": "in_removal", "Keep": "keep_seen"}
-    for definition in configured_media_libraries(settings):
+    for definition in configured_media_libraries(settings, allow_none=True):
         library = definition.name
         local_roots, _ = library_stage_paths(settings, library)[1:]
         for label, directory in local_roots.items():
@@ -627,7 +627,7 @@ def dashboard(initial_workspace="Overview"):
     config = load_config()
     stages, inventory_warnings = filesystem_stages(state, config)
     health_issues = collection_health(state, stages, inventory_warnings, config)
-    library_definitions = configured_media_libraries({**os.environ, **config})
+    library_definitions = configured_media_libraries({**os.environ, **config}, allow_none=True)
     enabled_libraries = [definition.name for definition in library_definitions]
     clock_coverage=summarize_dashboard_clocks(state,stages,inventory_warnings,libraries=enabled_libraries,
         tracking_available=state_error is None)

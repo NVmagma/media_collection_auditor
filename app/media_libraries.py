@@ -42,6 +42,14 @@ def _validate_definition(item):
     return MediaLibrary(name, media_type, root)
 
 
+STAGE_SUFFIXES = ("", "_hold", "_keep", "_removal")
+
+
+def _owned_paths(root):
+    """Every folder a library uses: its root and the derived stage folders."""
+    return [root + suffix for suffix in STAGE_SUFFIXES]
+
+
 def parse_media_libraries(raw):
     """Parse a bounded JSON array of unique, non-overlapping library roots."""
     if not isinstance(raw, str) or not raw.strip():
@@ -56,12 +64,17 @@ def parse_media_libraries(raw):
     names = [library.name.casefold() for library in libraries]
     if len(set(names)) != len(names):
         raise ValueError("Media library names must be unique")
-    for index, library in enumerate(libraries):
-        for other in libraries[index + 1:]:
-            if (library.root == other.root
-                    or library.root.startswith(other.root + "/")
-                    or other.root.startswith(library.root + "/")):
-                raise ValueError("Media library roots must be distinct and non-overlapping")
+    # Check every folder a library owns (its root plus the derived stage folders),
+    # not just the roots, so one library's Holding/Keep/Removal folder can never
+    # be another library's media root. Compare case-insensitively so roots that
+    # differ only by case cannot collide on case-insensitive storage.
+    owned = [[path.casefold() for path in _owned_paths(library.root)] for library in libraries]
+    for index, paths in enumerate(owned):
+        for other in owned[index + 1:]:
+            for mine in paths:
+                for theirs in other:
+                    if mine == theirs or mine.startswith(theirs + "/") or theirs.startswith(mine + "/"):
+                        raise ValueError("Media library folders must be distinct and non-overlapping")
     return libraries
 
 
@@ -74,23 +87,29 @@ def canonical_media_libraries(raw):
     )
 
 
-def legacy_media_libraries(settings):
-    """Build the compatibility registry from the existing Movies/TV settings."""
+def legacy_media_libraries(settings, *, allow_none=False):
+    """Build the compatibility registry from the existing Movies/TV settings.
+
+    Scans require at least one library. Read-only views pass allow_none=True so
+    they can render an empty library list instead of failing.
+    """
     base = _canonical(str(settings.get("MEDIA_PATH", "/media")).strip())
     libraries = []
     if str(settings.get("ENABLE_MOVIES", "true")).lower() == "true":
         libraries.append(MediaLibrary("Movies", "movie", base + "/Movies"))
     if str(settings.get("ENABLE_TV", "false")).lower() == "true":
         libraries.append(MediaLibrary("TV", "tv", base + "/TV"))
-    if not libraries:
+    if not libraries and not allow_none:
         raise ValueError("At least one media library must be enabled")
     return tuple(libraries)
 
 
-def configured_media_libraries(settings):
+def configured_media_libraries(settings, *, allow_none=False):
     """Use the saved registry when present, otherwise preserve legacy behavior."""
     raw = settings.get("MEDIA_LIBRARIES", "")
-    return parse_media_libraries(raw) if isinstance(raw, str) and raw.strip() else legacy_media_libraries(settings)
+    if isinstance(raw, str) and raw.strip():
+        return parse_media_libraries(raw)
+    return legacy_media_libraries(settings, allow_none=allow_none)
 
 
 def library_stage_paths(settings, library):
@@ -120,12 +139,7 @@ def library_stage_paths(settings, library):
             alias = settings.get(prefix + "_APP_" + stage.upper() + "_PATH", "") if stage != "Waiting" else ""
             remote[stage] = _canonical(alias.strip() or local[stage])
         return definition, local, remote
-    local = {
-        "Waiting": definition.root,
-        "Holding": definition.root + "_hold",
-        "Keep": definition.root + "_keep",
-        "Removal": definition.root + "_removal",
-    }
+    local = dict(zip(("Waiting", "Holding", "Keep", "Removal"), _owned_paths(definition.root)))
     return definition, local, dict(local)
 
 

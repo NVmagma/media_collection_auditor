@@ -82,7 +82,7 @@ def test_metadata_only_library_filter_keeps_unknown_and_unreadable_folders(monke
         if title == 'Unreadable': raise OSError('cannot read')
         return {'status':{'Empty':'metadata_only','Metadata':'metadata_only','Video':'video_present','Unknown':'unknown_files'}[title]}
     monkeypatch.setattr(app.orphan_inventory,'inspect_title',inspect)
-    visible, hidden = web.visible_library_stages(stages, {'MEDIA_PATH':'/media'})
+    visible, hidden = web.visible_library_stages(stages, {'MEDIA_PATH':'/media','ENABLE_TV':'true'})
     assert hidden == 2
     assert [row['title'] for row in visible['Waiting']] == ['Video','Unknown','Unreadable']
     assert stages == before

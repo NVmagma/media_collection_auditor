@@ -73,7 +73,7 @@ def _show_seasons(show, *, expected=None):
 def season_holding_root(settings):
     base = _canonical(settings.get('MEDIA_PATH', '/media'))
     holding = Path(_canonical(settings.get('TV_SEASON_HOLDING_PATH') or base + '/TV_seasons_leaving_soon'))
-    for library in configured_media_libraries(settings):
+    for library in configured_media_libraries(settings, allow_none=True):
         for value in stage_paths(settings, library.name)[0].values():
             root = Path(value)
             if root == holding or root in holding.parents or holding in root.parents:

@@ -96,3 +96,41 @@ def test_custom_library_uses_a_namespaced_lifecycle_key():
         per_library_action_limit=5,
     )
     assert result["moves"][0].media_key == "Documentaries/Film"
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        # One library's derived stage folder is another library's media root.
+        ("/media/Anime", "/media/Anime_hold"),
+        ("/media/A", "/media/A_removal"),
+        ("/media/A", "/media/A_keep"),
+        # Stage folders of two libraries would be the same folder.
+        ("/media/A", "/media/A_hold/x"),
+        # Roots that differ only by case collide on case-insensitive storage.
+        ("/media/Films", "/media/films"),
+    ],
+)
+def test_libraries_may_not_share_roots_or_stage_folders(first, second):
+    raw = encoded(
+        {"name": "One", "type": "movie", "root": first},
+        {"name": "Two", "type": "movie", "root": second},
+    )
+    with pytest.raises(ValueError, match="non-overlapping"):
+        parse_media_libraries(raw)
+
+
+def test_libraries_with_separate_stage_folders_are_accepted():
+    raw = encoded(
+        {"name": "Movies", "type": "movie", "root": "/media/Movies"},
+        {"name": "Kids", "type": "movie", "root": "/media/Kids"},
+        {"name": "Anime", "type": "tv", "root": "/media/Anime"},
+    )
+    assert [library.name for library in parse_media_libraries(raw)] == ["Movies", "Kids", "Anime"]
+
+
+def test_scans_require_a_library_but_read_only_views_may_show_none():
+    settings = {"ENABLE_MOVIES": "false", "ENABLE_TV": "false"}
+    with pytest.raises(ValueError, match="At least one"):
+        configured_media_libraries(settings)
+    assert configured_media_libraries(settings, allow_none=True) == ()
