@@ -10,11 +10,12 @@ import json
 import os
 import sys
 import time
+from unittest import mock
 
 import pytest
 import requests
 
-# Tests live under test-suite-and-ci/, while the application lives in the repo-level app/ directory.
+# These tests live in tests/legacy_audit/; the application lives in the repo-level app/ directory.
 # Add the repository app directory explicitly so tests work from a clean checkout.
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(REPO_ROOT, "app"))
@@ -41,6 +42,22 @@ def no_network(monkeypatch):
         raise AssertionError("A test tried to make a real network call")
     for name in ("get", "post", "put", "delete"):
         monkeypatch.setattr(requests, name, blocked)
+
+
+@pytest.fixture(autouse=True)
+def restore_default_auditor_module():
+    """Reload the auditor with default settings after each test.
+
+    make_auditor reloads the module with test settings (for example permanent
+    delete enabled). Without this, tests elsewhere in the suite that read the
+    module's defaults would see those leftovers.
+    """
+    yield
+    if "collection_auditor" in sys.modules:
+        with mock.patch.dict(os.environ):
+            for name in SETTINGS:
+                os.environ.pop(name, None)
+            importlib.reload(sys.modules["collection_auditor"])
 
 
 class FakeResponse:
