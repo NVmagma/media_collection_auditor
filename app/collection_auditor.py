@@ -261,7 +261,7 @@ def load_state() -> Dict[str, Dict[str, str]]:
 
 
 def save_state(state: Dict[str, Dict[str, str]]):
-    """Save JSON state only while holding the shared migration lock."""
+    """Save JSON state only while holding the shared state lock."""
     from state_lock import state_writer_lock
 
     # Fresh installations may not have a state directory yet. Create it
@@ -1346,7 +1346,7 @@ def refresh_jellyfin_after_audit():
 
 
 def run_once():
-    """Run one audit under the same lock used by offline migration."""
+    """Run one audit under the same lock used by offline maintenance."""
     from state_lock import audit_run_lock
     from backend_selection import require_json_backend
 

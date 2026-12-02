@@ -1,7 +1,7 @@
 """Keep cooperating JSON writers from changing state at the same time.
 
-Normal writes and offline migrations use this lock. Older instances and other
-programs may not use it, so stop them before migrating state.
+Normal writes and offline maintenance use this lock. Older instances and other
+programs may not use it, so stop them before changing state offline.
 """
 
 from __future__ import annotations
@@ -18,20 +18,25 @@ except ImportError:  # pragma: no cover - Unraid runs Linux
     fcntl = None
 
 
+# Historical file name, kept so old and new containers still share one lock
+# file during an upgrade. Renaming it would let them write at the same time.
+LOCK_SUFFIX = ".migration.lock"
+
+
 class StateLockBusy(RuntimeError):
     """A cooperating process already owns the shared state lock."""
 
 
 @contextmanager
-def migration_lock(source: str | Path):
+def offline_state_lock(source: str | Path):
     """Hold an exclusive nonblocking lock adjacent to the JSON state file."""
     if fcntl is None:
-        raise RuntimeError("Offline migration locking requires POSIX flock")
+        raise RuntimeError("Offline state locking requires POSIX flock")
     source = Path(source)
-    lock_path = source.with_name(source.name + ".migration.lock")
+    lock_path = source.with_name(source.name + LOCK_SUFFIX)
     if not source.is_file():
-        raise RuntimeError("Source JSON state is missing; refusing migration")
-    with _exclusive_lock(lock_path, "Another offline migration holds the state lock"):
+        raise RuntimeError("Source JSON state is missing; refusing offline operation")
+    with _exclusive_lock(lock_path, "Another offline operation holds the state lock"):
         yield
 
 
@@ -83,7 +88,7 @@ def audit_run_lock(source: str | Path):
 
 @contextmanager
 def state_writer_lock(source: str | Path):
-    """Serialize cooperating JSON saves against offline migration.
+    """Serialize cooperating JSON saves against offline maintenance.
 
     The lock file is persistent: never unlink it after releasing flock, since
     another process may already be waiting on the same inode.
@@ -97,6 +102,6 @@ def state_writer_lock(source: str | Path):
         yield held_check  # The current audit already holds this exclusive lock.
         held_check()
         return
-    lock_path = source.with_name(source.name + ".migration.lock")
+    lock_path = source.with_name(source.name + LOCK_SUFFIX)
     with _exclusive_lock(lock_path, "JSON state write blocked by another state operation") as verify:
         yield verify
