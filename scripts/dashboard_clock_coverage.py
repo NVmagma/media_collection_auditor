@@ -59,16 +59,13 @@ def main():
         items=parse_unique_json(raw)
         if not isinstance(items,list) or len(items)!=1:raise ValueError('One auditor required')
         env=dict(item.split('=',1) for item in items[0]['Config']['Env'])
-        backend=env.get('AUDITOR_STATE_BACKEND','json')
-        if backend=='json':
-            from app.config_store import KEYS
-            from app.dashboard_tracking_snapshot import read_json_dashboard_snapshot
-            config=parse_unique_json(Path(env.get('WEB_CONFIG_FILE','/app/logs/auditor_config.json')).read_bytes())
-            effective={**env,**{key:str(value) for key,value in config.items() if key in KEYS}}
-            state=read_json_dashboard_snapshot(effective.get('STATE_FILE','/app/logs/auditor_state.json'),require_existing=True).state
-            report=coverage(state,effective)
-        else:raise ValueError('Unsupported backend')
-        report['storage_authority']=backend
+        from app.config_store import KEYS
+        from app.dashboard_tracking_snapshot import read_json_dashboard_snapshot
+        config=parse_unique_json(Path(env.get('WEB_CONFIG_FILE','/app/logs/auditor_config.json')).read_bytes())
+        effective={**env,**{key:str(value) for key,value in config.items() if key in KEYS}}
+        state=read_json_dashboard_snapshot(effective.get('STATE_FILE','/app/logs/auditor_state.json'),require_existing=True).state
+        report=coverage(state,effective)
+        report['storage_authority']='json'
     except Exception:
         print(json.dumps({'status':'dashboard_clock_coverage_unavailable','read_only':True,'automatic_action':'none'}));return 2
     print(json.dumps(report,sort_keys=True));return 0

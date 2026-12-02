@@ -1,7 +1,7 @@
 # JSON worker operations
 
-The runtime starts `python -B -m app.main` with `AUDITOR_WORKER_MODE=json_serialized`
-and `AUDITOR_STATE_BACKEND=json`. Tracking is stored in
+The runtime starts `python -B -m app.main` with `AUDITOR_WORKER_MODE=json_serialized`.
+Tracking is stored in
 `/app/logs/auditor_state.json`; saved web settings use
 `/app/logs/auditor_config.json`. Scan history defaults to
 `/app/logs/audit_history.jsonl`. Appdata must remain persistent across updates.

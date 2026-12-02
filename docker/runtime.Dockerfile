@@ -11,7 +11,7 @@ RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/debian.sources \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV PYTHONPATH=/app/app:/app PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    AUDITOR_WORKER_MODE=json_serialized AUDITOR_STATE_BACKEND=json \
+    AUDITOR_WORKER_MODE=json_serialized \
     DRY_RUN=true MAX_ACTIONS_PER_RUN=10 ALLOW_PERMANENT_DELETE=false \
     ALLOW_FILESYSTEM_DELETE=false ALLOW_CROSS_FILESYSTEM_MOVES=false ENABLE_SEASON_PRUNING=false
 COPY requirements.txt /app/requirements.txt

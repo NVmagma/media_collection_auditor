@@ -21,8 +21,8 @@ NOW=datetime(2026,1,20,12,tzinfo=timezone.utc)
 def case(tmp_path,monkeypatch,request):
     library,stage,alias=request.param; prefix='SONARR' if library=='TV' else 'RADARR'
     resource='series' if library=='TV' else 'movie'; provider='tvdbId' if library=='TV' else 'tmdbId'
-    monkeypatch.setenv('AUDITOR_WORKER_MODE','json_serialized'); monkeypatch.setenv('AUDITOR_STATE_BACKEND','json')
-    values={'AUDITOR_STATE_BACKEND':'json','DRY_RUN':'false','MAX_ACTIONS_PER_RUN':'10',
+    monkeypatch.setenv('AUDITOR_WORKER_MODE','json_serialized')
+    values={'DRY_RUN':'false','MAX_ACTIONS_PER_RUN':'10',
             'ENABLE_MOVIES':'true','ENABLE_TV':'true','STATE_FILE':str(tmp_path/'state.json')}
     roots={}
     for name,field,suffix in (('Waiting','TRANSIENT',''),('Holding','HOLDING','_hold'),('Keep','KEEP','_keep'),('Removal','REMOVAL','_removal')):

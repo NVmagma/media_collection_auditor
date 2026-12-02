@@ -172,7 +172,7 @@ def _integration_readiness():
         'schema_version': 1, 'api_version': 'v1',
         'status': 'ready' if available else 'unavailable',
         'tracking_available': available, 'binding_status': binding,
-        'storage_authority': os.environ.get('AUDITOR_STATE_BACKEND', 'json') if os.environ.get('AUDITOR_STATE_BACKEND', 'json') == 'json' else 'unavailable',
+        'storage_authority': 'json',
         'freshness_verified': False, 'read_only': True,
         'media_actions_authorized': False,
         'execution_mode': selected.get('execution_mode','read_only_integration'),
@@ -1100,10 +1100,8 @@ def run_now():
     origin = request.headers.get("Origin") or request.headers.get("Referer")
     if not origin or urlsplit(origin).netloc != request.host:
         return {"ok": False, "message": "Invalid request origin."}, 403
-    backend = os.environ.get('AUDITOR_STATE_BACKEND', 'json')
     if os.environ.get('AUDITOR_WORKER_MODE') == 'json_serialized':
         from app.json_worker_service import SERVICE
-        if backend != 'json': return {'ok':False,'message':'Worker configuration requires review.'},409
         from app.json_readonly_scan import _bool
         try: live=not _bool(SERVICE.load_settings(),'DRY_RUN','true')
         except Exception: return {'ok':False,'message':'Settings require review.'},409

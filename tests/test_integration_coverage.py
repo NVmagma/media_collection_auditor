@@ -16,7 +16,6 @@ def coverage_api(api, tmp_path, monkeypatch):
     state.write_text(json.dumps({'first_seen':{'Private same title':'2024-01-01','TV/Orphan':'2024-01-01'}}))
     config = {'MEDIA_PATH':str(media),'ENABLE_MOVIES':'true','ENABLE_TV':'true'}
     monkeypatch.setattr(web,'load_config',lambda:dict(config))
-    monkeypatch.setenv('AUDITOR_STATE_BACKEND','json')
     monkeypatch.setenv('INTEGRATION_API_COVERAGE','true')
     return client,state,media,config
 
@@ -124,9 +123,3 @@ def test_changed_settings_invalidates_whole_report(coverage_api,monkeypatch):
 
 
 
-def test_unsupported_backend_never_uses_json(coverage_api,monkeypatch):
-    client,state,*_=coverage_api
-    monkeypatch.setenv('AUDITOR_STATE_BACKEND','unsupported')
-    monkeypatch.setattr(web,'filesystem_stages',lambda *a,**k:pytest.fail('No unbound scan'))
-    response=client.get('/api/v1/coverage',headers=AUTH)
-    assert response.status_code==503 and response.json['rows'] is None

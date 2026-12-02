@@ -44,7 +44,6 @@ def test_limit_and_old_worker_isolation():
 
 def page(api,monkeypatch):
     monkeypatch.setenv('AUDITOR_WORKER_MODE','json_serialized')
-    monkeypatch.setenv('AUDITOR_STATE_BACKEND','json')
     monkeypatch.setattr(web,'current_user',lambda:{'name':'Admin','admin':True})
     monkeypatch.setattr(web,'read_history',lambda limit:[record()])
     monkeypatch.setattr(web,'ACTION_LOG_FILE','/not-present/legacy-actions.jsonl')
