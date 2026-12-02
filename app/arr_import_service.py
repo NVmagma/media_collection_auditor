@@ -49,6 +49,19 @@ def _read_authority(*,settings=None):
     return values(settings)
 
 
+def import_library_options():
+    """(name, label, provider) rows for the import page's library selector."""
+    legacy = [("Movies", "Movies · Radarr", "TMDB"), ("TV", "TV · Sonarr", "TVDB")]
+    try:
+        values = _read_authority()
+        if not str(values.get("MEDIA_LIBRARIES", "")).strip():
+            return legacy
+        return [(item.name, item.name + (" · Sonarr" if item.is_tv else " · Radarr"),
+                 "TVDB" if item.is_tv else "TMDB") for item in configured_media_libraries(values)]
+    except (ArrImportError, ValueError, OSError, RuntimeError):
+        return legacy
+
+
 def library_config(values,name):
     from types import SimpleNamespace
     definition = next((item for item in configured_media_libraries(values) if item.name == name), None)

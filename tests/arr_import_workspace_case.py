@@ -9,7 +9,8 @@ def render():
     app = Flask(__name__, template_folder=str(root/'app/templates'))
     with app.test_request_context('/arr-imports'):
         return render_template('arr-imports.html', csrf='synthetic-csrf',
-            viewer={'admin': True, 'name': 'Synthetic operator'})
+            viewer={'admin': True, 'name': 'Synthetic operator'},
+            library_import_options=lambda: [('Movies', 'Movies · Radarr', 'TMDB'), ('TV', 'TV · Sonarr', 'TVDB')])
 
 
 if __name__ == '__main__':

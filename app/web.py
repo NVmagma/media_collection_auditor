@@ -816,23 +816,10 @@ def _known_library_names():
         return []
 
 
-def _library_import_options():
-    """(name, label, provider) rows for the Arr import library selector."""
-    settings = {**os.environ, **load_config()}
-    if not str(settings.get("MEDIA_LIBRARIES", "")).strip():
-        return [("Movies", "Movies · Radarr", "TMDB"), ("TV", "TV · Sonarr", "TVDB")]
-    try:
-        definitions = configured_media_libraries(settings)
-    except ValueError:
-        return []
-    return [(item.name, item.name + (" · Sonarr" if item.is_tv else " · Radarr"),
-             "TVDB" if item.is_tv else "TMDB") for item in definitions]
-
-
 @app.context_processor
 def library_template_helpers():
     # Callables, so pages that do not use them never read the saved settings.
-    return {"known_libraries": _known_library_names, "library_import_options": _library_import_options}
+    return {"known_libraries": _known_library_names}
 
 
 def _jellyfin_type_for(library, settings=None):

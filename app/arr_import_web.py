@@ -49,7 +49,8 @@ def create_blueprint(*, is_admin):
     @bp.get('/arr-imports')
     def page():
         session.setdefault('arr_import_csrf', secrets.token_urlsafe(32))
-        return render_template('arr-imports.html', csrf=session['arr_import_csrf'])
+        return render_template('arr-imports.html', csrf=session['arr_import_csrf'],
+                               library_import_options=service.import_library_options)
 
     def respond(action, *, mutation=False):
         try: return {'ok': True, **action()}
