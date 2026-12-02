@@ -9,6 +9,7 @@ from app.json_validation import parse_unique_json
 
 
 MAX_LIBRARIES = 16
+RESERVED_NAMES = {"movies": "movie", "tv": "tv"}
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,63}\Z")
 
 
@@ -39,6 +40,11 @@ def _validate_definition(item):
         raise ValueError("Media library roots must be absolute canonical paths") from None
     if root == "/":
         raise ValueError("Media library roots must not be filesystem root")
+    reserved = RESERVED_NAMES.get(name.casefold())
+    if reserved is not None and reserved != media_type:
+        # Tracking keys for Movies are bare and for TV start with "TV/", so
+        # these names must keep their legacy meaning.
+        raise ValueError("The names Movies and TV are reserved for movie and TV libraries")
     return MediaLibrary(name, media_type, root)
 
 
@@ -148,6 +154,11 @@ def is_tv_library(name, media_type=None):
     return media_type == "tv" or (media_type is None and name == "TV")
 
 
+def supports_season_retention(name, media_type=None):
+    """Season retention is built around the single library named TV."""
+    return name == "TV" and is_tv_library(name, media_type)
+
+
 def media_key_for(name, folder, media_type=None):
     """Build a collision-free tracking key with legacy key compatibility."""
     if name == "Movies" and not is_tv_library(name, media_type):
@@ -155,6 +166,34 @@ def media_key_for(name, folder, media_type=None):
     if name == "TV" and is_tv_library(name, media_type):
         return "TV/" + folder
     return name + "/" + folder
+
+
+def valid_library_name(value):
+    """True for a string that could be a registered library name."""
+    return isinstance(value, str) and _NAME.fullmatch(value) is not None
+
+
+def library_of_key(media_key):
+    """Library name a tracking key belongs to; never raises (extra segments allowed)."""
+    if not isinstance(media_key, str) or not media_key:
+        return None
+    return media_key.split("/", 1)[0] if "/" in media_key else "Movies"
+
+
+def split_media_key(media_key):
+    """Return (library name, title folder) for a tracking key.
+
+    Legacy keys: a bare folder is Movies and "TV/<folder>" is TV. Every other
+    library uses "<name>/<folder>". Library names never contain "/".
+    """
+    if not isinstance(media_key, str) or not media_key:
+        raise ValueError("Tracking key required")
+    if "/" not in media_key:
+        return "Movies", media_key
+    name, folder = media_key.split("/", 1)
+    if not name or not folder or "/" in folder:
+        raise ValueError("Tracking key must contain one library and one title folder")
+    return name, folder
 
 
 def media_folder_for(name, media_key, media_type=None):

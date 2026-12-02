@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from typing import Callable
 
+from app.media_libraries import library_of_key, media_key_for
+
 if __package__:
     from .json_validation import parse_unique_json
     from .tracking_schema import SECTIONS, validate_snapshot
@@ -142,11 +144,11 @@ def summarize_dashboard_clocks(state, stages, warnings, *, libraries, tracking_a
                 row.update(missing_dates=0,invalid_dates=0,future_dates=0,records_without_stage_folder=0)
                 present=set()
                 for item in items:
-                    present.add(('TV/' if library=='TV' else '')+item['title'])
+                    present.add(media_key_for(library,item['title']))
                     clock=lifecycle_clock(item.get('since'))
                     key={'missing':'missing_dates','invalid':'invalid_dates','future':'future_dates'}.get(clock['clock_status'])
                     if key:row[key]+=1
-                recorded={key for key in state.get(section,{}) if key.startswith('TV/')==(library=='TV')}
+                recorded={key for key in state.get(section,{}) if library_of_key(key)==library}
                 row['records_without_stage_folder']=len(recorded-present)
                 for key in totals:totals[key]+=row[key]
             else:complete=False

@@ -23,7 +23,7 @@ from app.content_observation import observe_scheduled_content, ScheduledContentB
 from app.filesystem_paths import _canonical, _open_directory, scan_held_directory
 from app.title_identity import validate_title_folder
 from app.stage_entries import is_housekeeping
-from app.media_libraries import configured_media_libraries, is_tv_library, library_stage_paths, media_key_for
+from app.media_libraries import configured_media_libraries, is_tv_library, library_stage_paths, media_key_for, split_media_key
 
 
 def _bool(values,key,default):
@@ -213,14 +213,15 @@ def _scan(*, state_file, settings, now=None, maximum_titles=100000,
         if _save_clocks:
             from app.json_clock_updates import ClockObservation, apply_clock_observations
             complete_libraries = {item.library for item in inventories if item.complete}
+            library_types = {item.library:item.media_type for item in inventories}
             changes = tuple(ClockObservation(
-                ('TV/' if row['library'] == 'TV' else '')+row['title'],row['stage'],
+                media_key_for(row['library'],row['title'],library_types.get(row['library'])),row['stage'],
                 row['previous'],datetime.fromisoformat(row['proposed']),
-                'discovered' if row['reason'] == 'discovery_required' else 'content_reset')
+                'discovered' if row['reason'] == 'discovery_required' else 'content_reset',
+                library_types.get(row['library']))
                 for row in clock_proposals if row['library'] in complete_libraries)
             def verify_clock(change):
-                library = 'TV' if change.media_key.startswith('TV/') else 'Movies'
-                folder = change.media_key[3:] if library == 'TV' else change.media_key
+                library, folder = split_media_key(change.media_key)
                 fd,path,initial = roots[library,change.stage]
                 reopened = _open_directory(path)
                 try:
@@ -242,8 +243,8 @@ def _scan(*, state_file, settings, now=None, maximum_titles=100000,
             applied = {change.media_key for change in changes}
             inventories = [LibraryInventory(item.library,item.roots,tuple(
                 InventoryTitle(title.folder,title.stage,title.threshold_days,
-                    None if ('TV/' if item.library == 'TV' else '')+title.folder in applied else title.blocker)
-                for title in item.titles),item.complete) for item in inventories]
+                    None if media_key_for(item.library,title.folder,item.media_type) in applied else title.blocker)
+                for title in item.titles),item.complete,item.media_type) for item in inventories]
             verify_inventory()
         observer('service_collection')
         result = collect(snapshot=snapshot,inventories=tuple(inventories),settings=values,

@@ -11,6 +11,7 @@ from app.json_tracking_store import JsonTrackingStore
 from app.json_worker_cycle import stage_paths
 from app.tracking_review import SECTIONS, _fold, _identity, _title
 from app.tracking_schema import has_pending_extension
+from app.media_libraries import configured_media_libraries, media_key_for, valid_library_name
 
 ARCHIVE = 'archived_tracking_clocks'
 
@@ -41,18 +42,17 @@ def _absence(roots, title):
 
 def review_clock(*, library, title, settings, signing_key, expected=None):
     """Return a preview, or archive only when a fresh preview still matches."""
-    if library not in ('Movies', 'TV') or _title(title).startswith('.'):
+    if not valid_library_name(library) or _title(title).startswith('.'):
         raise ValueError('Invalid tracking selection')
     captured = settings()
-    enabled = 'ENABLE_TV' if library == 'TV' else 'ENABLE_MOVIES'
-    if captured.get(enabled, 'false' if library == 'TV' else 'true') != 'true':
+    if library not in {item.name for item in configured_media_libraries(captured, allow_none=True)}:
         raise ValueError('Library disabled')
     roots, _ = stage_paths(captured, library)
     paths = list(map(Path, roots.values()))
     if any(a == b or a in b.parents or b in a.parents
            for i, a in enumerate(paths) for b in paths[i + 1:]):
         raise ValueError('Stage roots overlap')
-    key = 'TV/' + title if library == 'TV' else title
+    key = media_key_for(library, title)
     store = JsonTrackingStore(captured.get('STATE_FILE', '/app/logs/auditor_state.json'))
     with store.session() as session:
         state = session.state

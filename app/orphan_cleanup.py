@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime,timezone,timedelta
 import re
+from app.media_libraries import media_key_for, valid_library_name
 
 STATE_KEY='json_orphan_cleanup'
 CONSENT_KEY='ORPHAN_QUARANTINE_CONSENT'
@@ -55,8 +56,8 @@ def observation(row):
     from app.title_identity import validate_title_folder
     from app.filesystem_paths import _canonical
     validate_title_folder(row['title'])
-    if (row['library'] not in ('Movies','TV') or row['stage'] not in ('Waiting','Holding','Removal')
-            or row['title'].startswith('.') or row['media_key']!=('TV/' if row['library']=='TV' else '')+row['title']
+    if (not valid_library_name(row['library']) or row['stage'] not in ('Waiting','Holding','Removal')
+            or row['title'].startswith('.') or row['media_key']!=media_key_for(row['library'],row['title'])
             or re.fullmatch('[0-9a-f]{64}',row['fingerprint']) is None
             or _canonical(row['source_root'])=='/'
             or any(not isinstance(row[key],list) or len(row[key])!=2

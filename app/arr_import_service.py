@@ -19,7 +19,7 @@ import stat
 from time import monotonic
 
 from app.arr_import_transport import ArrImportHTTP, ArrImportError
-from app.media_libraries import configured_media_libraries, is_tv_library, library_stage_paths
+from app.media_libraries import configured_media_libraries, is_tv_library, library_stage_paths, media_library_for
 
 MEDIA_SUFFIXES = frozenset(('.mkv', '.mp4', '.m4v', '.avi', '.mov', '.ts', '.m2ts', '.mpg', '.mpeg', '.wmv', '.iso'))
 
@@ -141,7 +141,7 @@ def lookup(*, library, term, settings=None):
     records = client.get(client.resource + '/lookup', term=text(term, 200))
     if not isinstance(records, list) or len(records) > 1000:
         raise ArrImportError('lookup_unavailable')
-    provider = 'tmdbId' if library == 'Movies' else 'tvdbId'
+    provider = 'tvdbId' if media_library_for(values, library).is_tv else 'tmdbId'
     rows, ids = [], set()
     for record in records:
         if not isinstance(record, dict): raise ArrImportError('lookup_unavailable')

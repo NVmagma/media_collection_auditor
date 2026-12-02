@@ -17,7 +17,7 @@ from app.filesystem_paths import _canonical
 from app.jellyfin_transport import ScheduledJellyfinGET
 from app.tv_season_policy import ARCHIVE
 from app.lifecycle_decisions import decide
-from app.media_libraries import is_tv_library, media_key_for
+from app.media_libraries import is_tv_library, media_key_for, supports_season_retention
 
 
 @dataclass(frozen=True)
@@ -108,14 +108,14 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                         continue
                     jf_checked = True
                     season_args = {}
-                    if is_tv_library(inventory.library, inventory.media_type) and season_enabled:
+                    if supports_season_retention(inventory.library, inventory.media_type) and season_enabled:
                         from app.tv_season_review import season_holding_root
                         if any(key.startswith(initial.media_key + '/') for key in snapshot.get(ARCHIVE, {})):
                             season_args['excluded_series_path'] = str(season_holding_root(settings) / title.folder)
                     result = collect_title_observation(fetch=cached,
                         jellyfin_type='Series' if is_tv_library(inventory.library, inventory.media_type) else 'Movie',
                         folder=title.folder,media_key=initial.media_key,now=now,tag_names=tags,**season_args)
-                    if (is_tv_library(inventory.library, inventory.media_type) and season_enabled
+                    if (supports_season_retention(inventory.library, inventory.media_type) and season_enabled
                             and result['status'] == 'shape_valid_untrusted'
                             and (season_args or 'one-season' in (result.get('observed_tags') or ()))):
                         # Restore staged seasons first, but do not let one-season hide a Keep rescue.
@@ -139,7 +139,7 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
             check_deadline()
             emit('arr',checked=checked,total=total_titles,library=inventory.library)
             try:
-                prefix, service = ('SONARR','sonarr') if inventory.library == 'TV' else ('RADARR','radarr')
+                prefix, service = ('SONARR','sonarr') if is_tv_library(inventory.library, inventory.media_type) else ('RADARR','radarr')
                 catalog = catalog_paths_by_folder(arr_factory(service=service,
                     base_url=settings.get(prefix+'_URL',''),token=settings.get(prefix+'_API_KEY','')))
                 arr_complete = True
@@ -155,7 +155,7 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                 else 'path_conflict')
             titles.append(TitleObservation(initial.media_key,title.stage,title.threshold_days,
                 signals.get(initial.media_key),status,
-                'tv_season_policy' if is_tv_library(inventory.library, inventory.media_type) and title.folder in season_policy_titles else title.blocker,
+                'tv_season_policy' if supports_season_retention(inventory.library, inventory.media_type) and title.folder in season_policy_titles else title.blocker,
                 absence.get(initial.media_key,False)))
         observations.append(LibraryObservation(inventory.library,jf_complete,arr_complete,tuple(titles),inventory.media_type))
         collection_status.append({'library':inventory.library,'inventory_complete':inventory.complete,

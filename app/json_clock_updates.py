@@ -10,6 +10,7 @@ from datetime import datetime
 
 from app.json_scan_control import KEY, _control
 from app.lifecycle_stages import CLOCKS
+from app.media_libraries import is_tv_library, split_media_key
 from app.title_identity import validate_title_folder
 
 
@@ -20,6 +21,7 @@ class ClockObservation:
     previous: str | None
     observed_at: datetime
     reason: str
+    media_type: str | None = None
 
 
 def apply_clock_observations(session, *, changes, now, verify_change):
@@ -40,7 +42,7 @@ def apply_clock_observations(session, *, changes, now, verify_change):
                 or not isinstance(change.observed_at,datetime) or change.observed_at.tzinfo is not None
                 or change.observed_at > now or change.reason not in ('discovered','content_reset')):
             raise ValueError('Unique safe clock observation required')
-        folder = change.media_key[3:] if change.media_key.startswith('TV/') else change.media_key
+        library, folder = split_media_key(change.media_key)
         validate_title_folder(folder)
         if folder.startswith('.'): raise ValueError('Media folder required')
         seen.add(change.media_key)
@@ -49,7 +51,7 @@ def apply_clock_observations(session, *, changes, now, verify_change):
         if change.reason == 'discovered':
             if matches or change.previous is not None or change.observed_at != now:
                 raise RuntimeError('Discovery cannot replace or backdate a clock')
-        elif (not change.media_key.startswith('TV/') or change.stage != 'Waiting'
+        elif (not is_tv_library(library, change.media_type) or change.stage != 'Waiting'
                 or matches != [section] or before[section][change.media_key] != change.previous
                 or change.observed_at <= datetime.fromisoformat(change.previous)):
             raise RuntimeError('TV reset observation no longer matches tracking')

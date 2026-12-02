@@ -2,8 +2,10 @@
 
 if __package__:
     from .title_identity import validate_title_folder
+    from .media_libraries import valid_library_name
 else:
     from title_identity import validate_title_folder
+    from media_libraries import valid_library_name
 
 LIMIT = 100
 
@@ -78,7 +80,7 @@ def project_details(value, *, titles=True):
     for item in value['items']:
         if not isinstance(item,dict):return None
         if any(not isinstance(item.get(key),str) for key in ('library','stage','reason_code','outcome')):return None
-        if (item.get('library') not in ('Movies','TV') or item.get('stage') not in STAGES
+        if (not valid_library_name(item.get('library')) or item.get('stage') not in STAGES
                 or item.get('destination') not in (*STAGES,None)
                 or item.get('reason_code') not in REASONS or item.get('outcome') not in OUTCOMES):return None
         title=item.get('title')

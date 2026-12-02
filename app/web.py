@@ -17,6 +17,7 @@ from flask import Flask, render_template, request, Response, redirect, url_for, 
 
 from app.unraid_setup import authenticate
 from app.stage_entries import is_housekeeping
+from app.media_libraries import configured_media_libraries, media_key_for, media_library_for, split_media_key
 from lifecycle_decisions import decide
 from dashboard_tracking_snapshot import lifecycle_clock, observation_datetime, summarize_dashboard_clocks, dashboard_overview, build_scan_view
 from connection_tests import check_connection, SERVICES
@@ -181,7 +182,7 @@ def _integration_readiness():
         'coordinator_scope': 'unavailable' if read_only_service_enabled() else 'current_process',
         'routes': ['/api/v1/readiness', '/api/v1/summary', '/api/v1/audit-status',
                    '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status'],
-        'libraries': ['Movies', 'TV'], 'title_limit': 10,
+        'libraries': _known_library_names(), 'title_limit': 10,
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
     }
@@ -255,7 +256,7 @@ def integration_coverage():
     if setting('INTEGRATION_API_COVERAGE', 'false').lower() != 'true':
         return {'status':'disabled'}, 404
     library = request.args.get('library')
-    if library not in (None, 'Movies', 'TV') or len(request.args.getlist('library')) > 1:
+    if (library is not None and library not in _known_library_names()) or len(request.args.getlist('library')) > 1:
         return {'status':'invalid_library'}, 400
     base = {'schema_version':1, 'read_only':True, 'automatic_action':'none',
             'freshness_verified':False, 'media_actions_authorized':False,
@@ -263,8 +264,8 @@ def integration_coverage():
             'filesystem_snapshot_atomic':False}
     try:
         config = load_config()
-        enabled = [name for name,key,fallback in (('Movies','ENABLE_MOVIES','true'),('TV','ENABLE_TV','false'))
-                   if str(config.get(key,os.environ.get(key,fallback))).lower() == 'true']
+        definitions = configured_media_libraries({**os.environ, **config}, allow_none=True)
+        enabled = [definition.name for definition in definitions]
         if library is not None and library not in enabled:
             return {**base, 'status':'library_disabled'}, 400
         if library is not None:
@@ -273,6 +274,10 @@ def integration_coverage():
             return {**base, 'status':'no_enabled_libraries', 'rows':[], 'complete':False}, 503
         inventory_config = {**config, 'ENABLE_MOVIES':str('Movies' in enabled).lower(),
                             'ENABLE_TV':str('TV' in enabled).lower()}
+        if str({**os.environ, **config}.get('MEDIA_LIBRARIES', '')).strip():
+            # Limit the inventory to the selected registered libraries.
+            inventory_config['MEDIA_LIBRARIES'] = json.dumps([
+                {'name':d.name, 'type':d.media_type, 'root':d.root} for d in definitions if d.name in enabled])
         def build(state):
             stages, warnings = filesystem_stages(state, inventory_config, max_entries=10000)
             result = summarize_dashboard_clocks(state, stages, warnings, libraries=enabled)
@@ -351,7 +356,7 @@ def _integration_title_media(report):
         library = item["library"]
         if enabled and public and library not in indexes:
             try:
-                indexes[library], _ = _widget_media_index(base, token, "Movie" if library == "Movies" else "Series")
+                indexes[library], _ = _widget_media_index(base, token, _jellyfin_type_for(library) or "Movie")
             except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError):
                 indexes[library] = None
                 report["media_lookup_status"] = "unavailable"
@@ -367,7 +372,7 @@ def integration_titles(view):
     if setting("INTEGRATION_API_TITLE_DETAILS", "false").lower() != "true":
         return {"status": "disabled"}, 404
     library = request.args.get('library')
-    if library not in (None, 'Movies', 'TV') or len(request.args.getlist('library')) > 1:
+    if (library is not None and library not in _known_library_names()) or len(request.args.getlist('library')) > 1:
         return {'status': 'invalid_library'}, 400
     options = {} if library is None else {'library': library}
     days = 7
@@ -429,7 +434,7 @@ def _live_jellyfin_signals(config):
         "keep_all": config.get("KEEP_ALL_SEASONS_TAG", os.environ.get("KEEP_ALL_SEASONS_TAG", "keep-all-seasons")).casefold(),
     }
     headers = _poster_headers(token)
-    signals = {"Movies": {}, "TV": {}}
+    by_type = {"Movie": {}, "Series": {}}
     users_response = requests.get(base + "/Users", headers=headers, timeout=(3, 8), allow_redirects=False)
     users_response.raise_for_status()
     users = users_response.json()
@@ -439,7 +444,7 @@ def _live_jellyfin_signals(config):
         user_id = user.get("Id")
         if not user_id:
             return None
-        for library, media_type in (("Movies", "Movie"), ("TV", "Series")):
+        for media_type in ("Movie", "Series"):
             response = requests.get(base + "/Users/" + quote(str(user_id), safe="") + "/Items",
                                     params={"Recursive": "true", "IncludeItemTypes": media_type,
                                             "Fields": "Path,Tags"},
@@ -452,7 +457,7 @@ def _live_jellyfin_signals(config):
                 folder = _poster_folder(media, media_type)
                 if not folder:
                     continue
-                sig = signals[library].setdefault(folder, {"favorite": False, "keep": False,
+                sig = by_type[media_type].setdefault(folder, {"favorite": False, "keep": False,
                                                             "protected": False, "disliked": False,
                                                             "keep_all": False})
                 sig["favorite"] |= bool((media.get("UserData") or {}).get("IsFavorite"))
@@ -461,6 +466,10 @@ def _live_jellyfin_signals(config):
                     sig[key] |= tag in tags
                 if sig["protected"]:
                     sig["keep_all"] = True
+    # Every configured library reads the signals for its Jellyfin media type.
+    signals = {"Movies": by_type["Movie"], "TV": by_type["Series"]}
+    for definition in configured_media_libraries({**os.environ, **config}, allow_none=True):
+        signals[definition.name] = by_type["Series" if definition.is_tv else "Movie"]
     return signals
 
 
@@ -548,15 +557,14 @@ def collection_health(state, stages, warnings, config=None):
     sections = {"Waiting": "first_seen", "Holding": "queued",
                 "Removal": "in_removal", "Keep": "keep_seen"}
     config = config or {}
-    enabled = {library for library, key, fallback in (("Movies", "ENABLE_MOVIES", "true"), ("TV", "ENABLE_TV", "false"))
-               if str(config.get(key, os.environ.get(key, fallback))).lower() == "true"}
+    enabled = {definition.name for definition in configured_media_libraries({**os.environ, **config}, allow_none=True)}
     present = {}
     for stage, items in stages.items():
         for item in items:
             if item["library"] in enabled:
                 present.setdefault((item["library"], item["title"]), set()).add(stage)
     unavailable = {(library, stage)
-                   for library in ("Movies", "TV") for stage in sections
+                   for library in sorted(enabled) for stage in sections
                    if any(w.startswith(f"{library} {stage}:") for w in warnings)}
     issues = []
     for (library, title), locations in present.items():
@@ -568,7 +576,7 @@ def collection_health(state, stages, warnings, config=None):
         for item in items:
             if item["library"] not in enabled or item["since"] is not None:
                 continue
-            key = ("TV/" if item["library"] == "TV" else "") + item["title"]
+            key = media_key_for(item["library"], item["title"])
             recorded = [label for label, section in sections.items()
                         if key in state.get(section, {})]
             if recorded:
@@ -585,8 +593,10 @@ def collection_health(state, stages, warnings, config=None):
         for key in state.get(section, {}):
             if not isinstance(key, str):
                 continue
-            library = "TV" if key.startswith("TV/") else "Movies"
-            title = key[3:] if library == "TV" else key
+            try:
+                library, title = split_media_key(key)
+            except ValueError:
+                continue
             if library not in enabled or (library, stage) in unavailable:
                 continue
             locations = present.get((library, title), set())
@@ -602,8 +612,10 @@ def collection_health(state, stages, warnings, config=None):
     for key, entry in state.get("arr_sync_pending", {}).items():
         if not isinstance(key, str):
             continue
-        library = "TV" if key.startswith("TV/") else "Movies"
-        title = key[3:] if library == "TV" else key
+        try:
+            library, title = split_media_key(key)
+        except ValueError:
+            continue
         if library not in enabled:
             continue
         stage = entry.get("stage", "unknown") if isinstance(entry, dict) else "unknown"
@@ -786,15 +798,39 @@ def friendly_date(value):
         return str(value)
 
 
+def _known_library_names():
+    """Library names the API and review pages accept.
+
+    Without a saved registry this stays the legacy Movies/TV pair, whether or
+    not each is enabled, so existing filters and clients keep working.
+    """
+    settings = {**os.environ, **load_config()}
+    if not str(settings.get("MEDIA_LIBRARIES", "")).strip():
+        return ["Movies", "TV"]
+    try:
+        return [definition.name for definition in configured_media_libraries(settings)]
+    except ValueError:
+        return []
+
+
+def _jellyfin_type_for(library, settings=None):
+    """Jellyfin item type for a configured library name, or None if it is not configured."""
+    try:
+        definition = media_library_for(settings if settings is not None else {**os.environ, **load_config()}, library)
+    except ValueError:
+        return None
+    return "Series" if definition.is_tv else "Movie"
+
+
 def _jellyfin_item_id(title, library):
-    if not title or len(title) > 250 or library not in ("Movies", "TV"):
+    media_type = _jellyfin_type_for(library)
+    if not title or len(title) > 250 or media_type is None:
         return None, None
     config = load_config()
     base = config.get("JELLYFIN_HOST_URL", os.environ.get("JELLYFIN_HOST_URL", "")).rstrip("/")
     token = config.get("JELLYFIN_API_TOKEN", os.environ.get("JELLYFIN_API_TOKEN", "")).strip()
     if not base.startswith(("http://", "https://")) or not token:
         return None, None
-    media_type = "Movie" if library == "Movies" else "Series"
     index = _poster_index(base, token, media_type)
     normalized = title.casefold()
     display_name = re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip().casefold()
@@ -808,7 +844,7 @@ def jellyfin_link():
     """Open an existing Jellyfin item without leaking API credentials."""
     title = request.args.get("title", "").strip()
     library = request.args.get("library", "")
-    if not title or len(title) > 250 or library not in ("Movies", "TV"):
+    if not title or len(title) > 250 or _jellyfin_type_for(library) is None:
         return Response(status=400)
     try:
         base, item_id = _jellyfin_item_id(title, library)
@@ -825,14 +861,14 @@ def poster():
     """Serve matching Jellyfin artwork without exposing API credentials."""
     title = request.args.get("title", "").strip()
     library = request.args.get("library", "")
-    if not title or len(title) > 250 or library not in ("Movies", "TV"):
+    media_type = _jellyfin_type_for(library)
+    if not title or len(title) > 250 or media_type is None:
         return Response(status=400)
     config = load_config()
     base = config.get("JELLYFIN_HOST_URL", os.environ.get("JELLYFIN_HOST_URL", "")).rstrip("/")
     token = config.get("JELLYFIN_API_TOKEN", os.environ.get("JELLYFIN_API_TOKEN", "")).strip()
     if not base.startswith(("http://", "https://")) or not token:
         return Response(status=404)
-    media_type = "Movie" if library == "Movies" else "Series"
     try:
         index = _poster_index(base, token, media_type)
         normalized = title.casefold()
@@ -1223,13 +1259,12 @@ def tracking_review():
         if not re.fullmatch('[1-9][0-9]{0,5}',page_text):raise ValueError()
         args=dict(kind=request.args.get('kind','all'),query=request.args.get('q',''),
                   library=request.args.get('library','all'),page=int(page_text))
-        review({}, {}, [], [], libraries=[], **args)
+        review({}, {}, [], [], libraries=_known_library_names(), **args)
     except ValueError:return Response('Invalid tracking review filters.',400)
     result=None;unavailable=False;config={}
     try:
         config=load_config();state=load_state()
-        libraries=[name for name,key,default in (('Movies','ENABLE_MOVIES','true'),('TV','ENABLE_TV','false'))
-                   if str(config.get(key,os.environ.get(key,default))).lower()=='true']
+        libraries=[definition.name for definition in configured_media_libraries({**os.environ,**config},allow_none=True)]
         stages,warnings=filesystem_stages(state,config,max_entries=10000)
         result=review(state,stages,warnings,read_history(100),libraries=libraries,**args)
         repeated,repeated_warnings=filesystem_stages(state,config,max_entries=10000)
@@ -1278,7 +1313,7 @@ def tracking_archive_history():
     library = request.args.get('library', 'all')
     query = request.args.get('q', '').strip()
     page_text = request.args.get('page', '1')
-    if (library not in ('all', 'Movies', 'TV') or len(query) > 255
+    if (library not in ('all', *_known_library_names()) or len(query) > 255
             or not re.fullmatch('[1-9][0-9]{0,5}', page_text)):
         return Response('Invalid archive filters.', 400)
     try:
@@ -1303,7 +1338,7 @@ def tracking_archive():
     library = request.args.get('library', '')
     title = request.args.get('title', '')
     try:
-        if library not in ('Movies', 'TV') or _title(title).startswith('.'):
+        if library not in _known_library_names() or _title(title).startswith('.'):
             raise ValueError()
     except ValueError:
         return Response('Invalid tracking selection.', 400)
