@@ -49,7 +49,7 @@ def rescue(tmp_path, monkeypatch):
     return tmp_path, state_file, source, auditor, library
 
 
-@pytest.mark.parametrize("lock", ["migration_lock", "audit_run_lock", "state_writer_lock"])
+@pytest.mark.parametrize("lock", ["offline_state_lock", "audit_run_lock", "state_writer_lock"])
 def test_another_process_blocks_rescue_before_load_or_move(rescue, lock):
     root, state_file, source, auditor, library = rescue
     before = state_file.read_bytes()
@@ -98,9 +98,9 @@ def blocked_from_process(state_file):
     script = '''
 import sys
 sys.path.insert(0, sys.argv[1])
-from state_lock import migration_lock, StateLockBusy
+from state_lock import offline_state_lock, StateLockBusy
 try:
-    with migration_lock(sys.argv[2]):
+    with offline_state_lock(sys.argv[2]):
         print("OWNED")
 except StateLockBusy:
     print("BLOCKED")

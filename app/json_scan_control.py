@@ -56,7 +56,7 @@ def initialize_control(session, *, previous_started_at):
     """Initialize scan control using a separately verified last scan time.
 
     Missing metadata does not mean this is a new install. Keep archived scan
-    claims, and have the migration check previous_started_at against them.
+    claims, and have the caller check previous_started_at against them.
     """
     session.verify()
     if KEY in session.state or has_pending_extension(session.state) or session.state.get('arr_sync_pending'):
