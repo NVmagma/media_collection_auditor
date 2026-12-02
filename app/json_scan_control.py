@@ -1,4 +1,5 @@
 from app.tracking_schema import has_pending_extension
+from app.media_libraries import valid_library_name
 """Isolated JSON scan admission and operation journal; no media/HTTP executor.
 
 Caller holds a JsonTrackingStore session for the whole scan. Ordinary setting
@@ -44,7 +45,7 @@ def _control(state):
             {'id', 'kind', 'library', 'title', 'details', 'phase'}
             or not isinstance(journal['id'], str) or re.fullmatch('[0-9a-f]{32}', journal['id']) is None
             or journal['kind'] not in OPERATION_KINDS
-            or journal['library'] not in ('Movies', 'TV')
+            or not valid_library_name(journal['library'])
             or not isinstance(journal['title'], str) or not journal['title']
             or not isinstance(journal['details'], dict) or not journal['details']
             or journal['phase'] != 'intent_recorded'):

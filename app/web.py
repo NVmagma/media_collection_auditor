@@ -1202,7 +1202,7 @@ def scan_results():
         page_text=request.args.get('page','1')
         if not re.fullmatch('[1-9][0-9]{0,3}',page_text):raise ValueError()
         result=browse(record or {},query=request.args.get('q',''),library=request.args.get('library','all'),
-                      outcome=request.args.get('outcome','all'),page=int(page_text))
+                      outcome=request.args.get('outcome','all'),page=int(page_text),libraries=_known_library_names())
     except ValueError:return Response('Recorded results or filters are invalid.',400)
     def page_url(page):
         return url_for('scan_results',attempt=selected,q=result['query'],library=result['library'],outcome=result['outcome'],page=page)
@@ -1231,11 +1231,11 @@ def cleanup_review():
         args=dict(view=request.args.get('view','observing'),query=request.args.get('q',''),
                   library=request.args.get('library','all'),page=int(page_text))
         # Reject invalid filters even if stored state is unavailable.
-        review({},[],**args)
+        review({},[],libraries=_known_library_names(),**args)
     except ValueError:return Response('Invalid review filters.',400)
     config=load_config()
     result=None;unavailable=False
-    try:result=review(load_state(),read_history(100),**args)
+    try:result=review(load_state(),read_history(100),libraries=_known_library_names(),**args)
     except Exception:unavailable=True
     zone=config.get('DAILY_RUN_TIMEZONE') or os.environ.get('DAILY_RUN_TIMEZONE') or os.environ.get('TZ')
     def page_url(page):

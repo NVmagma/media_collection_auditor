@@ -1,6 +1,6 @@
 """Prepare safe status responses without contacting services or allowing media actions."""
 from app.tracking_schema import has_pending_extension
-from app.media_libraries import split_media_key
+from app.media_libraries import split_media_key, valid_library_name
 from datetime import datetime, timezone, timedelta
 import os
 from config_store import setting
@@ -94,7 +94,7 @@ def _project_tracking_titles(capture, view, *, holding_days=7, library_filter=No
               "total_records": None, "truncated": None}
     if view not in ("oldest-waiting", "leaving-soon"):
         raise ValueError("Unknown title view")
-    if library_filter not in (None, 'Movies', 'TV'):
+    if library_filter is not None and not valid_library_name(library_filter):
         raise ValueError('Unknown library filter')
     if library_filter is not None: report['library_filter'] = library_filter
     try:
