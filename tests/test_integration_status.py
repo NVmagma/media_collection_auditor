@@ -39,7 +39,6 @@ def test_counts_overlap_and_pending_payload_is_not_exposed(tmp_path, monkeypatch
              'unknown': {'api_key': 'secret-token', 'path': '/private/media'}}
     raw = json.dumps(state)
     path.write_text(raw)
-    monkeypatch.setenv('AUDITOR_STATE_BACKEND', 'unsupported')
     report = read_tracking_status(path)
     assert report['tracking_counts']['waiting'] == 1
     assert report['tracking_counts']['holding'] == 1

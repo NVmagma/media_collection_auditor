@@ -1,3 +1,0 @@
-# Dependencies for the compatibility tests.
-requests
-pytest

@@ -1,17 +1,19 @@
 # Build and test this JSON runtime before publishing an image.
 ARG BASE_IMAGE=python@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704
 FROM ${BASE_IMAGE}
-# Debian DSA-6607-1 (APT) and DSA-6613-1 (zlib). Fetch security fixes over HTTPS.
+# Debian DSA-6607-1 (APT), DSA-6613-1 (zlib) and the libzstd1 fix for CVE-2026-124851.
+# Fetch security fixes over HTTPS.
 RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/debian.sources \
     && apt-get -o Acquire::Retries=0 update \
-    && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg7.0 zlib1g \
+    && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade apt libapt-pkg7.0 zlib1g libzstd1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 3.0.4 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg7.0)" ge 3.0.4 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge 1:1.3.dfsg+really1.3.1-1+deb13u1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge 1.5.7+dfsg-1+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV PYTHONPATH=/app/app:/app PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    AUDITOR_WORKER_MODE=json_serialized AUDITOR_STATE_BACKEND=json \
+    AUDITOR_WORKER_MODE=json_serialized \
     DRY_RUN=true MAX_ACTIONS_PER_RUN=10 ALLOW_PERMANENT_DELETE=false \
     ALLOW_FILESYSTEM_DELETE=false ALLOW_CROSS_FILESYSTEM_MOVES=false ENABLE_SEASON_PRUNING=false
 COPY requirements.txt /app/requirements.txt

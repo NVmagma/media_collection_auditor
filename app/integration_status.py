@@ -258,21 +258,9 @@ def widget_media_urls(item, index, public_base):
     return result
 
 
-def _unavailable():
-    raise RuntimeError('Selected tracking source unavailable')
-
-
-
-
-
-
 def _selected_report(path,view,holding_days,library=None):
     options={} if library is None else {'library':library}
-    if os.environ.get('AUDITOR_STATE_BACKEND','json') == 'json':
-        return read_tracking_status(path) if view=='summary' else read_tracking_titles(path,view,holding_days=holding_days,**options)
-    report=(_project_tracking_status(_unavailable) if view=='summary' else
-            _project_tracking_titles(_unavailable,view,holding_days=holding_days,library_filter=library))
-    return {**report,'storage_authority':'unavailable','state_revision':None}
+    return read_tracking_status(path) if view=='summary' else read_tracking_titles(path,view,holding_days=holding_days,**options)
 
 
 def read_selected_tracking_status(path):
@@ -286,15 +274,10 @@ def read_selected_tracking_titles(path, view, *, holding_days=7, library=None):
 
 
 def read_selected_dashboard_state(path):
-    from app.backend_selection import require_json_backend
-    require_json_backend(os.environ.get('AUDITOR_STATE_BACKEND','json'))
     return read_json_dashboard_snapshot(path,require_existing=os.environ.get('AUDITOR_WORKER_MODE')=='json_serialized').state
 
 
-
-
 def selected_run_snapshot(legacy_snapshot):
-    if os.environ.get('AUDITOR_STATE_BACKEND','json')!='json': return {**audit_status_report(None),'storage_authority':'unavailable'}
     if os.environ.get('AUDITOR_WORKER_MODE')=='json_serialized':
         from app.json_worker_service import SERVICE
         return SERVICE.report()
@@ -302,7 +285,6 @@ def selected_run_snapshot(legacy_snapshot):
 
 
 def selected_audit_status_report(legacy_snapshot):
-    if os.environ.get('AUDITOR_STATE_BACKEND','json')!='json': return {**audit_status_report(None),'storage_authority':'unavailable'}
     if os.environ.get('AUDITOR_WORKER_MODE')=='json_serialized':
         from app.json_worker_service import SERVICE
         return SERVICE.report()
@@ -312,7 +294,6 @@ def selected_audit_status_report(legacy_snapshot):
 
 
 def selected_run_history(legacy_history,limit=100):
-    if os.environ.get('AUDITOR_STATE_BACKEND','json')!='json': return []
     if os.environ.get('AUDITOR_WORKER_MODE')=='json_serialized':
         from app.json_worker_service import SERVICE
         return SERVICE.history(limit)
@@ -325,9 +306,6 @@ def read_selected_coverage(path, build):
     Pass a copy of tracking to the callback without returning its raw contents.
     Verify the JSON file before and after checking local folders.
     """
-    backend = os.environ.get('AUDITOR_STATE_BACKEND', 'json')
-    if backend != 'json':
-        raise RuntimeError('Unsupported tracking backend')
     if __package__:
         from .dashboard_tracking_snapshot import read_json_dashboard_snapshot
     else:
@@ -350,7 +328,7 @@ def read_selected_coverage(path, build):
 
 
 def selected_scan_capture():
-    if os.environ.get('AUDITOR_WORKER_MODE')=='json_serialized' and os.environ.get('AUDITOR_STATE_BACKEND','json')=='json':
+    if os.environ.get('AUDITOR_WORKER_MODE')=='json_serialized':
         from app.json_worker_service import SERVICE
         return {'run':SERVICE.report(),'history':SERVICE.history()}
     return None
@@ -376,8 +354,6 @@ def project_scan_capture(capture):
             'history_persistent':run.get('history_persistent') is True, 'history_partial':view['history_partial'],
             'current':{'state':view['current_state'], 'detail':view['current_detail']},
             'rows':view['rows']}
-
-
 
 
 def selected_backup_status():

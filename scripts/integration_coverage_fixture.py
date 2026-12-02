@@ -26,7 +26,7 @@ class CoverageFixtureTests(unittest.TestCase):
         self.state.write_text(json.dumps({'first_seen':{'Private fixture title':'2024-01-01','TV/Orphan':'2024-01-01'}}))
         self.before=self.state.read_bytes()
         self.token='synthetic_disposable_coverage_token_012345'
-        env=patch.dict(os.environ,{'AUDITOR_STATE_BACKEND':'json','READ_ONLY_API_SERVICE':'true',
+        env=patch.dict(os.environ,{'READ_ONLY_API_SERVICE':'true',
             'INTEGRATION_API_TOKEN':self.token,'INTEGRATION_API_COVERAGE':'true'})
         env.start();self.addCleanup(env.stop)
         # Check HTTP responses using test JSON here. Packaged container startup

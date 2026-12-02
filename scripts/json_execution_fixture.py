@@ -224,7 +224,7 @@ with scan_attempt(JsonTrackingStore(sys.argv[1]),now=datetime(2026,1,20,12,tzinf
             sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
         base='http://127.0.0.1:'+str(port); remote='http://127.0.0.1:'+str(self.server.server_port)
         token='synthetic-json-service-integration-token'
-        values=dict(STATE_FILE=str(self.store.path),AUDITOR_STATE_BACKEND='json',AUDITOR_WORKER_MODE='json_serialized',
+        values=dict(STATE_FILE=str(self.store.path),AUDITOR_WORKER_MODE='json_serialized',
             DRY_RUN='false',MAX_ACTIONS_PER_RUN='10',ENABLE_MOVIES='true',ENABLE_TV='true',TZ='UTC',
             DAILY_RUN_TIME=(datetime.now(timezone.utc)+timedelta(hours=1)).strftime('%H:%M'),
             DAILY_RUN_TIMEZONE='UTC',WEB_PORT=str(port),WEB_SESSION_SECRET='synthetic-json-fixture-session',
@@ -447,7 +447,7 @@ with scan_attempt(JsonTrackingStore(sys.argv[1]),now=datetime(2026,1,20,12,tzinf
         config.write_text(json.dumps({'ORPHAN_CLEANUP_ENABLED':'true',CONSENT_KEY:CONSENT_VERSION}))
         values=dict(MEDIA_PATH=str(self.media_root),STATE_FILE=str(self.store.path),WEB_CONFIG_FILE=str(config),
             DRY_RUN='false',ENABLE_MOVIES='true',ENABLE_TV='true',MAX_ACTIONS_PER_RUN='10',
-            AUDITOR_STATE_BACKEND='json',AUDITOR_WORKER_MODE='json_serialized',
+            AUDITOR_WORKER_MODE='json_serialized',
             JELLYFIN_HOST_URL=remote,JELLYFIN_API_TOKEN='synthetic-fixture-token',
             RADARR_URL=remote,RADARR_API_KEY='synthetic-fixture-token',SONARR_URL=remote,SONARR_API_KEY='synthetic-fixture-token',TZ='UTC')
         code="""

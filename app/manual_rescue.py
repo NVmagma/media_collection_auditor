@@ -5,7 +5,6 @@ import os
 import json
 from audit_history import new_record, finish_record
 from run_control import begin_rescue, end_rescue
-from backend_selection import require_json_backend
 from state_lock import audit_run_lock, StateLockBusy
 
 def rescue_title(library, title, destination):
@@ -13,24 +12,14 @@ def rescue_title(library, title, destination):
         return False, "Invalid request.", 400
     if not isinstance(title, str) or not title or title in (".", "..") or os.path.basename(title) != title:
         return False, "Invalid folder name.", 400
-    try:
-        require_json_backend(os.environ.get("AUDITOR_STATE_BACKEND", "json"))
-    except RuntimeError:
-        return False, "Manual rescue requires the JSON backend.", 409
     if not begin_rescue():
         return False, "Audit or rescue already in progress.", 409
     try:
         auditor = importlib.import_module("collection_auditor")
-        # Validate the effective worker selection after importing the compatibility helper.
-        try:
-            require_json_backend(os.environ.get("AUDITOR_STATE_BACKEND", "json"))
-        except RuntimeError:
-            return False, "Manual rescue requires the JSON backend.", 409
         state_file, dry_run = auditor.STATE_FILE, auditor.DRY_RUN
         with audit_run_lock(state_file) as verify_lock:
             def verify_binding():
                 verify_lock()
-                require_json_backend(os.environ.get("AUDITOR_STATE_BACKEND", "json"))
                 if auditor.STATE_FILE != state_file or auditor.DRY_RUN is not dry_run:
                     raise RuntimeError("Rescue state configuration changed")
             return _rescue_title_locked(auditor, library, title, destination,

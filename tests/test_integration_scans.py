@@ -102,11 +102,6 @@ def test_capture_detachment_bounded_and_one_locked_observation(scans):
     assert observer.report()['last_result']=='completed'
 
 
-def test_unsupported_legacy_backend_has_no_json_history_fallback(api,monkeypatch):
-    client,_=api
-    monkeypatch.setenv('AUDITOR_STATE_BACKEND','json')
-    monkeypatch.setattr(web,'read_history',lambda *a:pytest.fail('No legacy history fallback'))
-    assert client.get('/api/v1/scan-history',headers=AUTH).status_code==503
 
 
 def test_malformed_unknown_fields_and_counts_are_not_projected(scans,monkeypatch):

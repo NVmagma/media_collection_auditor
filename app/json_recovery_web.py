@@ -44,7 +44,6 @@ def create_blueprint(is_admin,load_settings=settings_snapshot):
         review=None; result=None; error=None; pending=None
         try:
             values=deepcopy(load_settings())
-            if values.get('AUDITOR_STATE_BACKEND','json') != 'json': raise RuntimeError('Storage mismatch')
             store=JsonTrackingStore(values.get('STATE_FILE','/app/logs/auditor_state.json'))
             with store.session() as session:
                 journal=session.state.get(KEY,{}).get('journal')

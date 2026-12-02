@@ -26,7 +26,6 @@ from app.title_identity import validate_title_folder
 
 def values(settings=None):
     captured=deepcopy(settings_snapshot() if settings is None else settings)
-    if captured.get('AUDITOR_STATE_BACKEND','json') != 'json': raise ArrImportError('backend_unavailable')
     return validate_policy(captured)[0]
 
 

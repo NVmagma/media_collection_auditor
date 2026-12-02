@@ -12,7 +12,6 @@ import web
 @pytest.fixture
 def page(api,cycle_case,monkeypatch):
     monkeypatch.setenv('AUDITOR_WORKER_MODE','json_serialized')
-    monkeypatch.setenv('AUDITOR_STATE_BACKEND','json')
     monkeypatch.setattr(web,'current_user',lambda:{'admin':True,'name':'Tester'})
     worker=service(cycle_case); monkeypatch.setattr(json_worker_service,'SERVICE',worker)
     monkeypatch.setattr(web,'STATE_FILE',str(cycle_case[0].path))
