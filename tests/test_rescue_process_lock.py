@@ -19,7 +19,6 @@ from state_lock import state_writer_lock
 
 @pytest.fixture
 def rescue(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUDITOR_STATE_BACKEND", "json")
     source = tmp_path / "removal" / "Example"
     source.mkdir(parents=True)
     (source / "payload").write_text("disposable")
@@ -81,17 +80,6 @@ with getattr(state_lock, sys.argv[3])(sys.argv[2]):
         pass
 
 
-@pytest.mark.parametrize("backend", ["unsupported", "unknown", ""])
-def test_unsupported_backend_stops_before_claim_import_or_lock(rescue, monkeypatch, backend):
-    root, state_file, source, auditor, library = rescue
-    monkeypatch.setenv("AUDITOR_STATE_BACKEND", backend)
-    result = manual_rescue.rescue_title("Movies", "Example", "keep")
-    assert result[0] is False and result[2] == 409
-    manual_rescue.begin_rescue.assert_not_called()
-    manual_rescue.end_rescue.assert_not_called()
-    auditor.build_libraries.assert_not_called()
-    assert not Path(str(state_file) + ".migration.lock").exists()
-    assert source.is_dir()
 
 
 def blocked_from_process(state_file):

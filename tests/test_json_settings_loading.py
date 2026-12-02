@@ -46,7 +46,6 @@ def test_symlink_or_hardlinked_configuration_is_not_adopted(saved,tmp_path):
 def test_missing_tracking_is_not_rendered_as_a_fresh_empty_json_install(tmp_path,monkeypatch):
     from app.integration_status import read_selected_dashboard_state
     monkeypatch.setenv('AUDITOR_WORKER_MODE','json_serialized')
-    monkeypatch.setenv('AUDITOR_STATE_BACKEND','json')
     source=tmp_path/'missing-state.json'
     with pytest.raises(RuntimeError): read_selected_dashboard_state(source)
     assert not source.exists()

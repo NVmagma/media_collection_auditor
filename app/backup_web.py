@@ -16,7 +16,6 @@ def create_blueprint(*,is_admin,paths,display_time):
     @bp.before_request
     def authorize():
         if not is_admin():return 'Administrator access required.',403
-        if os.environ.get('AUDITOR_STATE_BACKEND','json')!='json':return 'JSON backups unavailable.',404
         if request.method=='POST':
             origin=request.headers.get('Origin')
             csrf=request.form.get('csrf');stored=session.get('backup_csrf')

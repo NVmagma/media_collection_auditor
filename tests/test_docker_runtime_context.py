@@ -11,7 +11,7 @@ def probe(runtime,raw):
     source=runtime/'state.json';source.write_text(raw)
     env={**os.environ,'PYTHONPATH':str(runtime)+':'+str(runtime/'app'),'STATE_FILE':str(source),
         'WEB_SESSION_SECRET':'synthetic-runtime-secret','INTEGRATION_API_TOKEN':'synthetic-runtime-integration-token',
-        'AUDITOR_STATE_BACKEND':'json','AUDITOR_WORKER_MODE':'json_serialized'}
+        'AUDITOR_WORKER_MODE':'json_serialized'}
     code='''import web
 try: state=web.load_state()
 except RuntimeError: print('TRACKING_ERROR_VISIBLE')
