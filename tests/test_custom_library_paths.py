@@ -130,3 +130,39 @@ def test_collection_health_follows_registered_libraries(monkeypatch):
                  arr_sync_pending={})
     issues = web.collection_health(state, stages, [], {"MEDIA_LIBRARIES": REGISTRY})
     assert any(row["library"] == "Anime" and row["title"] == "Missing" for row in issues)
+
+
+def test_dashboard_gets_a_tab_and_panel_for_each_registered_library(tmp_path, monkeypatch):
+    import web
+    path = tmp_path / "state.json"
+    path.write_text("{}")
+    monkeypatch.setattr(web, "STATE_FILE", str(path))
+    monkeypatch.setattr(web, "load_actions", lambda: [])
+    monkeypatch.setattr(web, "load_config", lambda: {"MEDIA_LIBRARIES": REGISTRY})
+    monkeypatch.setattr(web, "_dashboard_signals", lambda config: None)
+    monkeypatch.setattr(web, "read_history", lambda limit: [])
+    monkeypatch.setattr(web, "filesystem_stages", lambda state, config, **kw: (
+        dict(Waiting=[], Holding=[], Removal=[], Keep=[]), []))
+    captured = {}
+    monkeypatch.setattr(web, "render_template", lambda *args, **kwargs: captured.update(kwargs) or "")
+    with web.app.test_request_context("/"):
+        web.dashboard()
+    assert captured["dashboard_libraries"] == [("Movies", "Movies"), ("Kids", "Kids"), ("Anime", "Anime")]
+
+
+def test_legacy_dashboard_keeps_its_movies_and_tv_shows_tabs(tmp_path, monkeypatch):
+    import web
+    path = tmp_path / "state.json"
+    path.write_text("{}")
+    monkeypatch.setattr(web, "STATE_FILE", str(path))
+    monkeypatch.setattr(web, "load_actions", lambda: [])
+    monkeypatch.setattr(web, "load_config", lambda: {})
+    monkeypatch.setattr(web, "_dashboard_signals", lambda config: None)
+    monkeypatch.setattr(web, "read_history", lambda limit: [])
+    monkeypatch.setattr(web, "filesystem_stages", lambda state, config, **kw: (
+        dict(Waiting=[], Holding=[], Removal=[], Keep=[]), []))
+    captured = {}
+    monkeypatch.setattr(web, "render_template", lambda *args, **kwargs: captured.update(kwargs) or "")
+    with web.app.test_request_context("/"):
+        web.dashboard()
+    assert captured["dashboard_libraries"] == [("Movies", "Movies"), ("TV", "TV Shows")]

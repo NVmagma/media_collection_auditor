@@ -710,7 +710,10 @@ def dashboard(initial_workspace="Overview"):
     )
     run = selected_run_snapshot(snapshot)
     history = selected_run_history(read_history, 100)
-    return render_template("dashboard.html", scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
+    registered_libraries = bool(str({**os.environ, **config}.get("MEDIA_LIBRARIES", "")).strip())
+    dashboard_libraries = ([(definition.name, definition.name) for definition in library_definitions]
+                           if registered_libraries else [("Movies", "Movies"), ("TV", "TV Shows")])
+    return render_template("dashboard.html", dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
                            preview=preview, season_holding=season_holding, dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
 
 
@@ -811,6 +814,25 @@ def _known_library_names():
         return [definition.name for definition in configured_media_libraries(settings)]
     except ValueError:
         return []
+
+
+def _library_import_options():
+    """(name, label, provider) rows for the Arr import library selector."""
+    settings = {**os.environ, **load_config()}
+    if not str(settings.get("MEDIA_LIBRARIES", "")).strip():
+        return [("Movies", "Movies · Radarr", "TMDB"), ("TV", "TV · Sonarr", "TVDB")]
+    try:
+        definitions = configured_media_libraries(settings)
+    except ValueError:
+        return []
+    return [(item.name, item.name + (" · Sonarr" if item.is_tv else " · Radarr"),
+             "TVDB" if item.is_tv else "TMDB") for item in definitions]
+
+
+@app.context_processor
+def library_template_helpers():
+    # Callables, so pages that do not use them never read the saved settings.
+    return {"known_libraries": _known_library_names, "library_import_options": _library_import_options}
 
 
 def _jellyfin_type_for(library, settings=None):

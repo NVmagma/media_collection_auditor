@@ -27,9 +27,8 @@
     </div>
     <section class="library-toolbar hidden-section" id="library-toolbar" aria-label="Library controls">
       <div class="library-picker" role="group" aria-label="Media library">
-        <button type="button" data-tab="Movies" aria-pressed="true">Movies</button>
-        <button type="button" data-tab="TV Shows" aria-pressed="false">TV Shows</button>
-      </div>
+        {% for library, label in dashboard_libraries %}<button type="button" data-tab="{{ label }}" data-library-name="{{ library }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+        {% endfor %}      </div>
       <div class="dashboard-view-switch" role="group" aria-label="Media display style">
         <span class="muted">Display</span>
         <button type="button" class="view-switch-button selected" data-view="table" aria-pressed="true">Table</button>
@@ -86,7 +85,7 @@
       </section>
       {% endfor %}
     </div>
-    <div class="overview-browse-links"><button type="button" data-open-library="Movies">Browse Movies</button><button type="button" data-open-library="TV Shows">Browse TV Shows</button></div>
+    <div class="overview-browse-links">{% for library, label in dashboard_libraries %}<button type="button" data-open-library="{{ label }}">Browse {{ label }}</button>{% endfor %}</div>
     </section>
     {% if initial_workspace == 'Review' %}
     <section class="panel dashboard-section overview-diagnostics" data-panel="Review" aria-label="Collection diagnostics">
@@ -120,7 +119,7 @@
         </tr>{% endfor %}</tbody></table></div>
       </details>
       <div class="library-overview">
-        {% for library, label in [('Movies', 'Movies'), ('TV', 'TV Shows')] %}
+        {% for library, label in dashboard_libraries %}
         <button type="button" class="library-overview-card" data-open-library="{{ label }}">
           <strong>{{ label }}</strong>
           <span>{{ stages['Waiting']|selectattr('library','equalto',library)|list|length }} waiting · {{ stages['Holding']|selectattr('library','equalto',library)|list|length }} holding · {{ stages['Removal']|selectattr('library','equalto',library)|list|length }} removal · {{ stages['Keep']|selectattr('library','equalto',library)|list|length }} keep</span>
@@ -138,7 +137,7 @@
         <label>Sort titles<select id="library-sort"><option value="asc">Title A–Z</option><option value="desc">Title Z–A</option></select></label>
       </div>
       <p id="library-results" class="muted" role="status" aria-live="polite"></p>
-    {% for library, label in [('Movies','Movies'), ('TV','TV Shows')] %}
+    {% for library, label in dashboard_libraries %}
     <section class="panel dashboard-section hidden-section" data-panel="{{ label }}">
       <div class="panel-heading"><h2>{{ label }} lifecycle</h2></div>
       <nav class="lifecycle-tabs" aria-label="{{ label }} lifecycle stages">

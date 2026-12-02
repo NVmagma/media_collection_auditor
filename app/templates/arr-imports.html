@@ -6,7 +6,7 @@
 <main class="settings-main import-workspace" id="main-content" data-import-csrf="{{ csrf }}">
 <section class="panel"><h2>Select existing media</h2>
 <p>Choose the correct provider match and quality profile, then review the existing path. Importing does not perform a lifecycle move or reset its clock. Later lifecycle policy or your changes in Arr may change monitoring.</p>
-<label for="import-library">Library</label><select id="import-library"><option value="Movies">Movies · Radarr</option><option value="TV">TV · Sonarr</option></select>
+<label for="import-library">Library</label><select id="import-library">{% for name, label, provider in library_import_options() %}<option value="{{ name }}" data-provider="{{ provider }}">{{ label }}</option>{% endfor %}</select>
 <button type="button" id="import-load">Load folders and quality profiles</button>
 <label for="import-folder">Existing library folder</label><input id="import-folder" list="import-folders" maxlength="255" autocomplete="off"><datalist id="import-folders"></datalist>
 <p id="import-folder-hint">Enter the exact folder name, without its parent path.</p>
