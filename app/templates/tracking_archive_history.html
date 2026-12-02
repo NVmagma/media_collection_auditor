@@ -13,8 +13,8 @@
 <form method="get" class="history-controls">
 <label>Title search<input type="search" name="q" maxlength="255" value="{{ query }}"></label>
 <label>Library<select name="library">
-{% for option, label in [('all', 'All libraries'), ('Movies', 'Movies'), ('TV', 'TV Shows')] %}
-<option value="{{ option }}"{% if library == option %} selected{% endif %}>{{ label }}</option>
+{% for option in ['all'] + known_libraries() %}
+<option value="{{ option }}"{% if library == option %} selected{% endif %}>{{ 'All libraries' if option == 'all' else 'TV Shows' if option == 'TV' else option }}</option>
 {% endfor %}
 </select></label>
 <button type="submit">Filter archive</button>

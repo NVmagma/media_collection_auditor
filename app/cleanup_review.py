@@ -11,8 +11,8 @@ BLOCKERS = {
 }
 
 
-def review(state, history, *, view='observing', query='', library='all', page=1):
-    if (view not in ('observing','blocked','quarantined') or library not in ('all','Movies','TV')
+def review(state, history, *, view='observing', query='', library='all', page=1, libraries=('Movies','TV')):
+    if (view not in ('observing','blocked','quarantined') or library not in ('all',*libraries)
             or not isinstance(query,str) or len(query)>255 or type(page) is not int or not 1<=page<=4000):
         raise ValueError('Invalid review filters')
     saved=control(state)

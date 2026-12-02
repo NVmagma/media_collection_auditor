@@ -2,6 +2,7 @@
 from datetime import datetime
 import unicodedata
 from app.title_identity import validate_title_folder
+from app.media_libraries import split_media_key
 
 SECTIONS={'Waiting':'first_seen','Holding':'queued','Keep':'keep_seen','Removal':'in_removal'}
 LABELS={'missing_clock':'Folder without stage clock','missing_folder':'Record without exact folder',
@@ -22,7 +23,8 @@ def _title(value):
 
 def _identity(key):
     if not isinstance(key,str):raise ValueError('Invalid tracking identity')
-    return ('TV',_title(key[3:])) if key.startswith('TV/') else ('Movies',_title(key))
+    library,folder=split_media_key(key)
+    return library,_title(folder)
 
 
 def _fold(value):
@@ -30,9 +32,9 @@ def _fold(value):
 
 
 def review(state,stages,warnings,history,*,libraries,kind='all',library='all',query='',page=1):
-    if (kind not in ('all',*LABELS) or library not in ('all','Movies','TV') or not isinstance(query,str)
+    if (kind not in ('all',*LABELS) or library not in ('all','Movies','TV',*libraries) or not isinstance(query,str)
             or len(query)>255 or type(page) is not int or not 1<=page<=100000
-            or any(name not in ('Movies','TV') for name in libraries)):
+            or any(not isinstance(name,str) or not name for name in libraries)):
         raise ValueError('Invalid tracking review filters')
     rows=[];present={};folded={};clocks={}
     def add(lib,title,stage,category,detail):

@@ -18,8 +18,8 @@ from app.arr_title_transport import ArrTitleUpdate
 from app.jellyfin_collection import collect_title_observation, validated_tag_names
 from app.lifecycle_stages import CLOCKS
 from app.failure_diagnostics import failure_details
-from app.filesystem_paths import _canonical
 from app.jellyfin_transport import ScheduledJellyfinGET
+from app.media_libraries import is_tv_library, library_stage_paths, media_folder_for, media_key_for, media_library_for
 
 
 def validate_policy(settings):
@@ -41,15 +41,8 @@ def validate_policy(settings):
 
 
 def stage_paths(values,library):
-    prefix='SONARR' if library == 'TV' else 'RADARR'
-    base=_canonical(values.get('MEDIA_PATH','/media').strip())
-    local,remote={},{}
-    for stage,field,suffix in (('Waiting','TRANSIENT',''),('Holding','HOLDING','_hold'),
-                              ('Keep','KEEP','_keep'),('Removal','REMOVAL','_removal')):
-        local[stage]=_canonical(values.get(prefix+'_'+field+'_PATH','').strip() or base+'/'+library+suffix)
-        alias=values.get(prefix+'_APP_'+stage.upper()+'_PATH','') if stage != 'Waiting' else ''
-        remote[stage]=_canonical(alias or local[stage])
-    return local,remote
+    _, local, remote = library_stage_paths(values, library)
+    return local, remote
 
 
 class JSONMoveServices:
@@ -58,8 +51,9 @@ class JSONMoveServices:
 
     def prepare(self,decision,session):
         values=self.values; library=decision.library
-        title=decision.media_key[3:] if library == 'TV' else decision.media_key
-        prefix,service=('SONARR','sonarr') if library == 'TV' else ('RADARR','radarr')
+        definition=media_library_for(values,library)
+        title=media_folder_for(library,decision.media_key,definition.media_type)
+        prefix,service=('SONARR','sonarr') if definition.is_tv else ('RADARR','radarr')
         local,remote=stage_paths(values,library)
         rows=ArrCatalogGET(service=service,base_url=values.get(prefix+'_URL',''),
             token=values.get(prefix+'_API_KEY',''))()
@@ -70,13 +64,14 @@ class JSONMoveServices:
         row=matches[0]
         monitored=((row['monitored'] if decision.stage == 'Waiting' else True)
                    if decision.destination == 'Keep' else False)
-        days=_days(values,('TV_WAIT_DAYS' if library == 'TV' else 'MOVIE_WAIT_DAYS')
+        days=_days(values,('TV_WAIT_DAYS' if definition.is_tv else 'MOVIE_WAIT_DAYS')
             if decision.stage == 'Waiting' else 'HOLDING_DAYS',
-            ('60' if library == 'TV' else '30') if decision.stage == 'Waiting' else '7')
+            ('60' if definition.is_tv else '30') if decision.stage == 'Waiting' else '7')
         request=MoveRequest(library,title,decision.stage,decision.destination,
             session.state[CLOCKS[decision.stage]][decision.media_key],days,
             local[decision.stage],local[decision.destination],service,row['id'],
-            remote[decision.stage]+'/'+title,remote[decision.destination],monitored)
+            remote[decision.stage]+'/'+title,remote[decision.destination],monitored,
+            definition.media_type)
         client=ArrTitleUpdate(service=service,base_url=values.get(prefix+'_URL',''),
             token=values.get(prefix+'_API_KEY',''),source_path=request.arr_source_path,
             title_folder=title,verify_binding=session.verify)
@@ -90,8 +85,9 @@ class JSONMoveServices:
     def prepare_delete(self,decision,session):
         from app.json_delete_execution import DeleteRequest
         from app.arr_delete_transport import ArrTitleDelete
-        library=decision.library; title=decision.media_key[3:] if library=='TV' else decision.media_key
-        prefix,service=('SONARR','sonarr') if library=='TV' else ('RADARR','radarr')
+        library=decision.library; definition=media_library_for(self.values,library)
+        title=media_folder_for(library,decision.media_key,definition.media_type)
+        prefix,service=('SONARR','sonarr') if definition.is_tv else ('RADARR','radarr')
         local,remote=stage_paths(self.values,library)
         rows=ArrCatalogGET(service=service,base_url=self.values.get(prefix+'_URL',''),
             token=self.values.get(prefix+'_API_KEY',''))()
@@ -99,7 +95,7 @@ class JSONMoveServices:
         matches=[row for row in rows if PurePosixPath(canonical_arr_record_path(row['path'])).name==title]
         if len(matches)!=1 or canonical_arr_record_path(matches[0]['path'])!=remote['Removal']+'/'+title: raise RuntimeError('Exact Removal Arr record required')
         req=DeleteRequest(library,title,session.state['in_removal'][decision.media_key],
-            _days(self.values,'REMOVAL_DAYS','7'),local,service,matches[0]['id'],remote['Removal']+'/'+title,self.values.get(prefix+'_URL',''))
+            _days(self.values,'REMOVAL_DAYS','7'),local,service,matches[0]['id'],remote['Removal']+'/'+title,self.values.get(prefix+'_URL',''),definition.media_type)
         client=ArrTitleDelete(service=service,base_url=self.values.get(prefix+'_URL',''),
             token=self.values.get(prefix+'_API_KEY',''),source_path=req.arr_source_path,
             title_folder=title,verify_binding=session.verify)
@@ -123,7 +119,8 @@ class JSONMoveServices:
     def orphan_absence(self,folder):
         import unicodedata
         values=self.values;library=folder['library'];title=folder['title']
-        prefix,service=('SONARR','sonarr') if library=='TV' else ('RADARR','radarr')
+        definition=media_library_for(values,library)
+        prefix,service=('SONARR','sonarr') if definition.is_tv else ('RADARR','radarr')
         local,remote=stage_paths(values,library)
         expected={local[folder['stage']]+'/'+title,remote[folder['stage']]+'/'+title}
         fold=lambda text:unicodedata.normalize('NFC',text).casefold()
@@ -140,7 +137,7 @@ class JSONMoveServices:
                 ('keep','KEEP_TAG','keep'),('disliked','DISLIKE_TAG','not-at-all'),
                 ('keep_all','KEEP_ALL_SEASONS_TAG','keep-all-seasons'),('protected','PROTECT_TAG','keep-forever'))})
             result=collect_title_observation(fetch=ScheduledJellyfinGET(base_url=values.get('JELLYFIN_HOST_URL',''),
-                token=values.get('JELLYFIN_API_TOKEN','')),jellyfin_type='Series' if library=='TV' else 'Movie',
+                token=values.get('JELLYFIN_API_TOKEN','')),jellyfin_type='Series' if definition.is_tv else 'Movie',
                 folder=title,media_key=folder['media_key'],now=datetime.now(),tag_names=tags)
             return result.get('absence_verified') is True and absent()
         except Exception:return False
@@ -153,8 +150,8 @@ class JSONMoveServices:
         # Use a new transport and a complete, uncached result for every move.
         fetch=ScheduledJellyfinGET(base_url=values.get('JELLYFIN_HOST_URL',''),
             token=values.get('JELLYFIN_API_TOKEN',''))
-        result=collect_title_observation(fetch=fetch,jellyfin_type='Series' if request.library == 'TV' else 'Movie',
-            folder=request.title,media_key=('TV/' if request.library == 'TV' else '')+request.title,
+        result=collect_title_observation(fetch=fetch,jellyfin_type='Series' if is_tv_library(request.library, request.media_type) else 'Movie',
+            folder=request.title,media_key=media_key_for(request.library, request.title, request.media_type),
             now=now,tag_names=tags)
         return result['signals'] if result['status'] == 'shape_valid_untrusted' and not result['blockers'] else None
 
@@ -210,7 +207,7 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
                 phase='candidate_preparation'
                 request,preflight,complete=adapter.prepare(decision,attempt.session)
                 # The adapter must not switch to a different title or stage change.
-                key=('TV/' if request.library == 'TV' else '')+request.title
+                key=media_key_for(request.library, request.title, request.media_type)
                 if (request.library, key, request.source_stage,request.destination_stage) != (
                     decision.library,decision.media_key,decision.stage,decision.destination):
                     raise RuntimeError('Selected request differs from plan')
@@ -225,7 +222,7 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
                 from app.json_delete_execution import execute_delete,DeletionPreflightBlocked
                 phase='deletion_preparation'
                 req,read,send,absent=adapter.prepare_delete(decision,attempt.session)
-                if (req.library,('TV/' if req.library=='TV' else '')+req.title,decision.stage) != (decision.library,decision.media_key,'Removal'):
+                if (req.library,media_key_for(req.library, req.title, req.media_type),decision.stage) != (decision.library,decision.media_key,'Removal'):
                     raise RuntimeError('Deletion request differs from plan')
                 phase='arr_deletion'
                 try:
@@ -277,7 +274,7 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
             report.update(result='failed',**failure_details(error,phase))
             journal=attempt.session.state[KEY]['journal']
             if journal:
-                report['uncertain_media_key']=('TV/' if journal['library']=='TV' else '')+journal['title']
+                report['uncertain_media_key']=media_key_for(journal['library'], journal['title'])
             if attempt.session.state[KEY]['journal'] is None:
                 attempt.finish(result='failed')
         report['pending_operation_present']=attempt.session.state[KEY]['journal'] is not None

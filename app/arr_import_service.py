@@ -19,6 +19,7 @@ import stat
 from time import monotonic
 
 from app.arr_import_transport import ArrImportHTTP, ArrImportError
+from app.media_libraries import configured_media_libraries, is_tv_library, library_stage_paths, media_library_for
 
 MEDIA_SUFFIXES = frozenset(('.mkv', '.mp4', '.m4v', '.avi', '.mov', '.ts', '.m2ts', '.mpg', '.mpeg', '.wmv', '.iso'))
 
@@ -48,19 +49,31 @@ def _read_authority(*,settings=None):
     return values(settings)
 
 
+def import_library_options():
+    """(name, label, provider) rows for the import page's library selector."""
+    legacy = [("Movies", "Movies · Radarr", "TMDB"), ("TV", "TV · Sonarr", "TVDB")]
+    try:
+        values = _read_authority()
+        if not str(values.get("MEDIA_LIBRARIES", "")).strip():
+            return legacy
+        return [(item.name, item.name + (" · Sonarr" if item.is_tv else " · Radarr"),
+                 "TVDB" if item.is_tv else "TMDB") for item in configured_media_libraries(values)]
+    except (ArrImportError, ValueError, OSError, RuntimeError):
+        return legacy
+
+
 def library_config(values,name):
     from types import SimpleNamespace
-    from app.json_worker_cycle import stage_paths
-    from app.json_readonly_scan import _bool
-    if name not in ('Movies','TV'): raise ArrImportError('selection_invalid')
-    if not _bool(values,'ENABLE_TV' if name=='TV' else 'ENABLE_MOVIES','false' if name=='TV' else 'true'):
+    definition = next((item for item in configured_media_libraries(values) if item.name == name), None)
+    if definition is None:
         raise ArrImportError('library_disabled')
-    return SimpleNamespace(name=name,roots=tuple(stage_paths(values,name)[0].items()))
+    local, _ = library_stage_paths(values, name)[1:]
+    return SimpleNamespace(name=name,media_type=definition.media_type,roots=tuple(local.items()))
 
 
 def client_for(values, name, verify=lambda: None):
-    library_config(values, name)
-    prefix, service = ('RADARR', 'radarr') if name == 'Movies' else ('SONARR', 'sonarr')
+    config = library_config(values, name)
+    prefix, service = ('SONARR', 'sonarr') if is_tv_library(name, config.media_type) else ('RADARR', 'radarr')
     return ArrImportHTTP(service=service, base_url=values.get(prefix + '_URL'),
         token=values.get(prefix + '_API_KEY'), verify=verify)
 
@@ -141,7 +154,7 @@ def lookup(*, library, term, settings=None):
     records = client.get(client.resource + '/lookup', term=text(term, 200))
     if not isinstance(records, list) or len(records) > 1000:
         raise ArrImportError('lookup_unavailable')
-    provider = 'tmdbId' if library == 'Movies' else 'tvdbId'
+    provider = 'tvdbId' if media_library_for(values, library).is_tv else 'tmdbId'
     rows, ids = [], set()
     for record in records:
         if not isinstance(record, dict): raise ArrImportError('lookup_unavailable')

@@ -16,6 +16,7 @@ from app.json_scan_control import admission_status
 from app.json_tracking_store import JsonTrackingStore
 from app.json_worker_cycle import run_cycle,validate_policy
 from app.failure_diagnostics import failure_details,clean_failure_details
+from app.media_libraries import split_media_key
 
 
 def enabled():
@@ -240,7 +241,7 @@ def _title_details(decisions,completed,result,uncertain=None,deleted=(),quaranti
             'uncertain' if row['media_key']==uncertain else
             'not_attempted' if row['outcome'] in ('proposed','delete_proposed','quarantine_proposed') and result != 'completed' else
             'planned' if row['outcome'] in ('proposed','delete_proposed','quarantine_proposed') else row['outcome'])
-        items.append(dict(library=row['library'],title=row['media_key'][3:] if row['library']=='TV' else row['media_key'],
+        items.append(dict(library=row['library'],title=split_media_key(row['media_key'])[1],
             stage=row['stage'],destination=row['destination'],reason_code=row['reason'] if row['reason'] in REASONS else 'policy_review',outcome=outcome))
     details=project_details(dict(schema_version=1,total_records=len(decisions),items=items))
     if details: details['scope']='persistent'

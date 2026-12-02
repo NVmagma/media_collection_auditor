@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from app.media_libraries import valid_library_name
+
 PHASES = {
     'starting': 'Starting scan',
     'inventory': 'Inspecting media folders',
@@ -25,7 +27,7 @@ def observe(callback):
 
 
 def emit(phase, *, checked=None, total=None, library=None):
-    if phase not in PHASES or library not in (None, 'Movies', 'TV'):
+    if phase not in PHASES or (library is not None and not valid_library_name(library)):
         return
     if any(value is not None and (type(value) is not int or not 0 <= value <= 100000)
            for value in (checked, total)):

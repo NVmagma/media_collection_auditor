@@ -26,7 +26,7 @@ def create_blueprint(is_admin,load_settings=settings_snapshot):
 
     def adapters(values):
         def client(req):
-            prefix='SONARR' if req.library=='TV' else 'RADARR'
+            prefix='SONARR' if req.service=='sonarr' else 'RADARR'
             return ArrTitleUpdate(service=req.service,base_url=values.get(prefix+'_URL',''),
                 token=values.get(prefix+'_API_KEY',''),source_path=req.arr_source_path,title_folder=req.title)
         def read(req):
@@ -73,13 +73,13 @@ def create_blueprint(is_admin,load_settings=settings_snapshot):
                     return render_template('json_recovery.html',pending=pending,review=review,result=result,error=None),200,{'Cache-Control':'no-store'}
                 if pending['kind']=='arr_delete':
                     def absent(req):
-                        prefix='SONARR' if req.library=='TV' else 'RADARR'
+                        prefix='SONARR' if req.service=='sonarr' else 'RADARR'
                         if values.get(prefix+'_URL','')!=req.arr_base_url: raise RuntimeError('Deletion Arr endpoint changed')
                         transport=ArrTitleDelete(service=req.service,base_url=values.get(prefix+'_URL',''),
                             token=values.get(prefix+'_API_KEY',''),source_path=req.arr_source_path,title_folder=req.title)
                         return transport.read_absence(req.title_id)
                     def present(req):
-                        prefix='SONARR' if req.library=='TV' else 'RADARR'
+                        prefix='SONARR' if req.service=='sonarr' else 'RADARR'
                         if values.get(prefix+'_URL','')!=req.arr_base_url: raise RuntimeError('Deletion Arr endpoint changed')
                         return ArrTitleDelete(service=req.service,base_url=values.get(prefix+'_URL',''),
                             token=values.get(prefix+'_API_KEY',''),source_path=req.arr_source_path,title_folder=req.title).read(req.title_id)

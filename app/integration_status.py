@@ -1,5 +1,6 @@
 """Prepare safe status responses without contacting services or allowing media actions."""
 from app.tracking_schema import has_pending_extension
+from app.media_libraries import split_media_key, valid_library_name
 from datetime import datetime, timezone, timedelta
 import os
 from config_store import setting
@@ -93,7 +94,7 @@ def _project_tracking_titles(capture, view, *, holding_days=7, library_filter=No
               "total_records": None, "truncated": None}
     if view not in ("oldest-waiting", "leaving-soon"):
         raise ValueError("Unknown title view")
-    if library_filter not in (None, 'Movies', 'TV'):
+    if library_filter is not None and not valid_library_name(library_filter):
         raise ValueError('Unknown library filter')
     if library_filter is not None: report['library_filter'] = library_filter
     try:
@@ -107,10 +108,12 @@ def _project_tracking_titles(capture, view, *, holding_days=7, library_filter=No
             if view == "oldest-waiting" and any(
                     key in state.get(other, {}) for other in ("queued", "keep_seen", "in_removal")):
                 continue
-            library = "TV" if key.startswith("TV/") else "Movies"
+            try:
+                library, title = split_media_key(key)
+            except ValueError:
+                return report
             if library_filter is not None and library != library_filter:
                 continue
-            title = key[3:] if library == "TV" else key
             # Do not expose raw paths from extra state fields or invalid keys.
             if (not title or len(title) > 250 or title in (".", "..")
                     or any(c in title for c in ("/", "\\"))

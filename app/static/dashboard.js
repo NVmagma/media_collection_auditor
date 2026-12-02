@@ -19,8 +19,11 @@ catch (_) { setMediaView('table'); }
 const tabs = document.querySelectorAll('[data-tab]');
 const panels = document.querySelectorAll('[data-panel]');
 const workspaces = document.querySelectorAll('[data-workspace]');
-const libraryNames = ['Movies', 'TV Shows'];
-let lastLibrary = 'Movies';
+// Library names come from the page so registered libraries get their own tab.
+const libraryPickers = Array.from(document.querySelectorAll('.library-picker [data-tab]'));
+const libraryNames = libraryPickers.map(tab => tab.dataset.tab);
+const libraryLabels = Object.fromEntries(libraryPickers.map(tab => [tab.dataset.libraryName, tab.dataset.tab]));
+let lastLibrary = libraryNames[0] || 'Movies';
 const descriptions = {
   Overview: 'Collection status at a glance · live freshness unverified.',
   Review: 'Inspect coverage gaps and collection findings. No tracking changes are performed.',
@@ -175,7 +178,7 @@ function scanProgressText(progress) {
     execution:'Applying verified actions',saving:'Saving recorded results'};
   if (!progress || !Object.hasOwn(labels,progress.phase)) return 'A scan is in progress. Another scan cannot start yet.';
   let text=labels[progress.phase];
-  if (progress.library === 'Movies' || progress.library === 'TV') text+=' · '+progress.library;
+  if (typeof progress.library === 'string' && progress.library) text+=' · '+progress.library;
   if (Number.isInteger(progress.checked) && Number.isInteger(progress.total) &&
       progress.checked >= 0 && progress.total >= progress.checked && progress.total <= 100000) {
     text+=' · '+progress.checked+' of '+progress.total+' title checks finished';
@@ -218,7 +221,7 @@ if (button) {
 }
 button?.addEventListener('click', async () => {
   const live=button.dataset.live === 'true';
-  const message=live ? ('Run a live scan now? This can move ' + (button.dataset.libraryLimit === '5' ? 'up to five Movies and five TV shows (' + button.dataset.actionLimit + ' total maximum)' : button.dataset.actionLimit === '2' ? 'one Movie and one TV show' : 'one title') + '. Live scans must start at least 60 minutes apart, and another scan cannot run concurrently. ' + (button.dataset.deletion === 'true' ? 'Removal deletion is ENABLED: up to one entire title per library can be deleted through Radarr/Sonarr. The auditor cannot restore deleted files.' : 'Permanent deletion is disabled.') + (button.dataset.orphanCleanup === 'true' ? ' Verified metadata-only orphan folders may be moved to recoverable quarantine.' : '')) : 'Start an audit using your saved configuration? In Live Mode this may move or delete media.';
+  const message=live ? ('Run a live scan now? This can move ' + (button.dataset.libraryLimit === '5' ? (libraryNames.join('|') === 'Movies|TV Shows' ? 'up to five Movies and five TV shows (' : 'up to five titles in each library (') + button.dataset.actionLimit + ' total maximum)' : button.dataset.actionLimit === '2' ? 'one Movie and one TV show' : 'one title') + '. Live scans must start at least 60 minutes apart, and another scan cannot run concurrently. ' + (button.dataset.deletion === 'true' ? 'Removal deletion is ENABLED: up to one entire title per library can be deleted through Radarr/Sonarr. The auditor cannot restore deleted files.' : 'Permanent deletion is disabled.') + (button.dataset.orphanCleanup === 'true' ? ' Verified metadata-only orphan folders may be moved to recoverable quarantine.' : '')) : 'Start an audit using your saved configuration? In Live Mode this may move or delete media.';
   if (button.dataset.preview !== 'true' && !confirm(message)) return;
   runRequestPending = true;
   button.disabled = true;
@@ -240,7 +243,7 @@ document.querySelectorAll('[data-open-workspace]').forEach(button =>
   button.addEventListener('click', () => openSection(button.dataset.openWorkspace)));
 document.querySelectorAll('[data-open-title]').forEach(button => button.addEventListener('click', () => {
   document.getElementById('library-search').value = '';
-  openSection(button.dataset.library === 'TV' ? 'TV Shows' : 'Movies');
+  openSection(libraryLabels[button.dataset.library] || lastLibrary);
   const section = activeLibrary();
   const stageButton = Array.from(section.querySelectorAll('[data-stage-tab]')).find(tab =>
     tab.dataset.stageTab === button.dataset.library + ':' + button.dataset.stage);

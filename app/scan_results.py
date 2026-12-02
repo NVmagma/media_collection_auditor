@@ -25,8 +25,8 @@ def recorded_details(record):
     return rows, False
 
 
-def browse(record, *, query='', library='all', outcome='all', page=1):
-    if (not isinstance(query,str) or len(query)>255 or library not in ('all','Movies','TV')
+def browse(record, *, query='', library='all', outcome='all', page=1, libraries=('Movies','TV')):
+    if (not isinstance(query,str) or len(query)>255 or library not in ('all',*libraries)
             or outcome not in ('all',*OUTCOMES) or type(page) is not int or not 1<=page<=4000):
         raise ValueError('Invalid result filters')
     rows, partial = recorded_details(record)

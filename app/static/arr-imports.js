@@ -51,7 +51,7 @@ el('import-load').addEventListener('click', () => action(async () => {
 el('import-find').addEventListener('click', () => action(async () => {
   invalidate();
   const result = await request('/api/arr-import/lookup?library=' + encodeURIComponent(el('import-library').value) + '&term=' + encodeURIComponent(el('import-search').value));
-  const provider = el('import-library').value === 'TV' ? 'TVDB' : 'TMDB';
+  const provider = el('import-library').selectedOptions[0]?.dataset.provider || 'TMDB';
   el('import-match').replaceChildren(new Option('Choose a match',''), ...result.matches.map(match =>
     new Option(match.title + (match.year ? ' (' + match.year + ')' : '') + ' · ' + provider + ' ' + match.provider_id,String(match.provider_id))));
   el('import-status').textContent = result.truncated ? 'Showing the first 20 matches. Refine your search if needed.' : 'Choose the correct provider match.';

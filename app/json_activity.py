@@ -6,6 +6,7 @@ proposal until the worker has verified that the action completed.
 from datetime import datetime
 import json
 from app.scan_details import project_details
+from app.media_libraries import media_key_for
 
 
 def _time(value):
@@ -48,7 +49,7 @@ def project_activity(records,limit=1000):
                     if not isinstance(receipts,(list,tuple)):receipts=()
                     for receipt in receipts[:10]:
                         if (isinstance(receipt,dict) and receipt.get('library')==item['library']
-                                and receipt.get('media_key')==('TV/' if item['library']=='TV' else '')+item['title']
+                                and receipt.get('media_key')==media_key_for(item['library'],item['title'])
                                 and isinstance(receipt.get('quarantine_id'),str)
                                 and re.fullmatch('[0-9a-f]{32}',receipt['quarantine_id'])):
                             recovery=' Recovery ID: '+receipt['quarantine_id']+'.'
