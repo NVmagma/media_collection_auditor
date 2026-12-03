@@ -198,7 +198,7 @@ if (!file) throw Error('Pass the synthetic page rendered by tests/dashboard_work
     const dialog=page.waitForEvent('dialog');
     const click=page.locator('#run-now').click();
     const confirmation=await dialog;
-    assert.match(confirmation.message(),/60 minutes apart/);
+    assert.match(confirmation.message(),/15 minutes apart/);
     await confirmation.accept();await click;
     await page.waitForFunction(() => document.getElementById('run-now').textContent === 'Scan running…');
     assert.match(await page.locator('#run-result').textContent(), /Checking Jellyfin protection.*128 of 541.*Elapsed 1m 23s/);
