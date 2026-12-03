@@ -172,6 +172,20 @@ def test_missing_stage_reports_fixed_actionable_issue(local):
     assert str(source.parent) not in str(result['inventory_issues'])
 
 
+def test_unsupported_stage_entries_are_named_without_paths(local):
+    source,values,*_ = local
+    waiting = Path(values['RADARR_TRANSIENT_PATH'])
+    (waiting/'.stfolder').mkdir(); (waiting/'notes.txt').write_text('stray')
+    (waiting/'.DS_Store').write_bytes(b'ignored housekeeping')
+    (waiting/'link').symlink_to(waiting/'Movie')
+    result = run(local)
+    issue, = result['inventory_issues']
+    assert issue['library'] == 'Movies' and issue['stage'] == 'Waiting' and issue['reason'] == 'unsupported_stage_entry'
+    assert sorted(issue['entries']) == ['.stfolder', 'link', 'notes.txt']
+    assert str(source.parent) not in str(result['inventory_issues'])
+    assert not next(row for row in result['library_status'] if row['library'] == 'Movies')['inventory_complete']
+
+
 def test_pending_intent_stops_before_any_media_inventory(local,monkeypatch):
     import app.json_readonly_scan as module
     source,values,*_ = local

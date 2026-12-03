@@ -55,6 +55,8 @@ whether the last scan's inventory, Jellyfin and Radarr/Sonarr checks completed, 
 description of any failure (an error type plus a known message, never service output). When the local folder inventory is
 incomplete, `inventory_issues` names the stage and a fixed reason (`unsupported_stage_entry`,
 `ambiguous_title_stage`, `inventory_limit_exceeded` or `stage_unavailable_or_changed`); Jellyfin
-and Radarr/Sonarr are then not checked for that library.
+and Radarr/Sonarr are then not checked for that library. With `INTEGRATION_API_TITLE_DETAILS=true`
+the issue also lists up to eight offending entry names (the files, links or hidden folders found);
+otherwise the names are left out.
 
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).

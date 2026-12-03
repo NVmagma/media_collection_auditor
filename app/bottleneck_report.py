@@ -155,6 +155,17 @@ def library_checks(history):
     return None
 
 
+def _checks_for(history, names_allowed):
+    """Library checks for the response. Entry names are folder or file names, so they follow title details."""
+    checks = library_checks(history)
+    if checks is None or names_allowed:
+        return checks
+    return [{**check, 'inventory_issues': [{key: value for key, value in issue.items() if key != 'entries'}
+                                           for issue in check['inventory_issues']]}
+            if isinstance(check, dict) and isinstance(check.get('inventory_issues'), list) else check
+            for check in checks]
+
+
 def blockers(history, libraries):
     """Group the latest recorded decisions by reason code."""
     latest = next((record for record in history if isinstance(record, dict)
@@ -197,7 +208,7 @@ def throughput(history):
             'live_deletions_completed': sum(scan['deletions_completed'] or 0 for scan in live)}
 
 
-def findings(funnel, gate, grouped, flow, checks=None):
+def findings(funnel, gate, grouped, flow, checks=None, show_names=False):
     """Turn the numbers into short, plain statements ranked by likely impact."""
     items = []
     removal_due = sum(entry['stages']['Removal']['due_count'] or 0 for entry in funnel)
@@ -242,8 +253,10 @@ def findings(funnel, gate, grouped, flow, checks=None):
         if group['kind'] == 'integration' and group['count']:
             jellyfin, arr = causes.get(group['library'], (None, None))
             if group['library'] in local:
-                issues = '; '.join(f"{row['stage']}: {row['reason']}" for row in local[group['library']]
-                                   if isinstance(row, dict)) or 'cause not recorded'
+                issues = '; '.join(
+                    f"{row['stage']}: {row['reason']}" + (
+                        ' [' + ', '.join(row['entries']) + ']' if show_names and row.get('entries') else '')
+                    for row in local[group['library']] if isinstance(row, dict)) or 'cause not recorded'
                 items.append((group['reason_code'], 'high',
                               f"{group['count']} {group['library']} title(s) in {group['stage']} are held back because "
                               f"the local folder inventory for {group['library']} is incomplete ({issues}). "
@@ -273,6 +286,7 @@ def build_report(*, state, history, settings, run, now, include_titles=False, re
                  stage=None):
     """Assemble the report. Title names appear only when include_titles is true."""
     funnel, unknown = stage_funnel(state, settings, now)
+    names_allowed = str(settings.get('INTEGRATION_API_TITLE_DETAILS', 'false')).strip().lower() == 'true'
     names = {entry['library'] for entry in funnel}
     grouped = blockers(history, names)
     gate = gates(settings, run, state)
@@ -286,9 +300,9 @@ def build_report(*, state, history, settings, run, now, include_titles=False, re
         'gates': gate,
         'recorded_decisions': {key: grouped[key] for key in ('status', 'attempt', 'groups')}
                               | {'partial': grouped.get('partial')},
-        'library_checks': library_checks(history),
+        'library_checks': _checks_for(history, names_allowed),
         'throughput': flow,
-        'findings': findings(funnel, gate, grouped, flow, library_checks(history)),
+        'findings': findings(funnel, gate, grouped, flow, library_checks(history), names_allowed),
         'titles': None,
     }
     if include_titles:

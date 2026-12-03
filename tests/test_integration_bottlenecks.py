@@ -196,3 +196,21 @@ def test_incomplete_local_inventory_is_named_as_the_cause(report, monkeypatch):
     messages = [f['message'] for f in get(client).json['findings']]
     assert any('local folder inventory' in m and 'Keep: ambiguous_title_stage' in m for m in messages)
     assert not any('Jellyfin check failed' in m for m in messages)
+
+
+def test_entry_names_follow_the_title_details_setting(report, monkeypatch):
+    client, _ = report
+    status = [{'library': 'Movies', 'inventory_complete': False, 'jellyfin_complete': False, 'arr_complete': False,
+               'titles': None, 'jellyfin_failure': 'inventory_incomplete', 'arr_failure': None,
+               'inventory_issues': [{'stage': 'Waiting', 'reason': 'unsupported_stage_entry',
+                                     'entries': ['.stfolder', 'notes.txt']}]}]
+    history = [record([detail('Held', 'jellyfin_collection_incomplete', stage='Holding')], library_status=status)]
+    monkeypatch.setattr(web, 'read_history', lambda limit=100: history)
+    hidden = get(client)
+    assert '.stfolder' not in hidden.text and 'notes.txt' not in hidden.text
+    assert hidden.json['library_checks'][0]['inventory_issues'] == [
+        {'stage': 'Waiting', 'reason': 'unsupported_stage_entry'}]
+    monkeypatch.setenv('INTEGRATION_API_TITLE_DETAILS', 'true')
+    shown = get(client)
+    assert shown.json['library_checks'][0]['inventory_issues'][0]['entries'] == ['.stfolder', 'notes.txt']
+    assert any('[.stfolder, notes.txt]' in f['message'] for f in shown.json['findings'])

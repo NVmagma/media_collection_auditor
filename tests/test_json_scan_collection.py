@@ -296,5 +296,8 @@ def test_worker_record_keeps_only_clean_library_status():
     issues = [{'library': 'Movies', 'stage': 'Keep', 'reason': 'ambiguous_title_stage'},
               {'library': 'Movies', 'stage': 'Keep', 'reason': 'raw error /private/path'}]
     kept = _library_status([good], issues)[0]['inventory_issues']
-    assert kept == [{'stage': 'Keep', 'reason': 'ambiguous_title_stage'}]
+    assert kept == [{'stage': 'Keep', 'reason': 'ambiguous_title_stage', 'entries': []}]
+    named = _library_status([good], [{'library': 'Movies', 'stage': 'Waiting', 'reason': 'unsupported_stage_entry',
+                                      'entries': ['.stfolder', 'bad\nname', 7, '']}])[0]['inventory_issues']
+    assert named == [{'stage': 'Waiting', 'reason': 'unsupported_stage_entry', 'entries': ['.stfolder', 'bad?name']}]
     assert _library_status('nope') is None and _library_status([{'library': '../x'}]) is None

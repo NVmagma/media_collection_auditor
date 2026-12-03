@@ -252,7 +252,10 @@ def _library_status(value,issues=None):
         target=next((row for row in rows if isinstance(issue,dict) and row['library']==issue.get('library')),None)
         if (target is not None and issue.get('stage') in ('Waiting','Holding','Keep','Removal')
                 and issue.get('reason') in reasons and len(target['inventory_issues'])<8):
-            target['inventory_issues'].append({'stage':issue['stage'],'reason':issue['reason']})
+            names=[''.join('?' if ord(c)<32 or ord(c)==127 else c for c in name)
+                for name in (issue.get('entries') if isinstance(issue.get('entries'),(list,tuple)) else ())
+                if isinstance(name,str) and 0<len(name)<=255][:8]
+            target['inventory_issues'].append({'stage':issue['stage'],'reason':issue['reason'],'entries':names})
     return rows
 
 
