@@ -103,9 +103,10 @@ move can never overwrite anything. NFS does not support that flag, so on an NFS 
 every move stops with "Atomic no-replace rename unsupported" and leaves a pending
 intent to cancel on the recovery page.
 
-Set `ALLOW_NFS_DIRECTORY_RENAME=true` in the container environment to allow a narrow
-fallback. It is off by default and applies only to directories. The destination must be
+Turn on **Allow Folder Moves on NFS** in Settings (Safety), or set
+`ALLOW_NFS_DIRECTORY_RENAME=true` in the container environment, to allow a narrow
+fallback. The saved setting is kept with your other settings, so it survives image updates. It is off by default and applies only to directories. The destination must be
 absent immediately before a plain rename, and a directory rename cannot replace a folder
 with contents or a file. The remaining gap is an empty folder created at the destination
 in the instant between the check and the rename. Files and symlinks are never moved this
-way. The setting is read from the environment, not the dashboard.
+way. 

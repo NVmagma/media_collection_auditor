@@ -115,3 +115,28 @@ def test_fallback_works_with_held_directory_descriptors(nfs_like, tmp_path, monk
     finally:
         os.close(a), os.close(b)
     assert (tmp_path / "b" / "Title").is_dir() and not (tmp_path / "a" / "Title").exists()
+
+
+def test_saved_dashboard_setting_enables_and_overrides_environment(nfs_like, tmp_path, monkeypatch):
+    from app import config_store
+    config = tmp_path / "config.json"
+    monkeypatch.setattr(config_store, "CONFIG_FILE", config)
+    monkeypatch.setenv("ALLOW_NFS_DIRECTORY_RENAME", "false")
+    config.write_text('{"ALLOW_NFS_DIRECTORY_RENAME": "true"}')
+    source, destination = tmp_path / "source", tmp_path / "destination"
+    source.mkdir()
+    rename_directory_noreplace(source, destination)
+    assert destination.is_dir()
+    config.write_text('{"ALLOW_NFS_DIRECTORY_RENAME": "false"}')
+    monkeypatch.setenv("ALLOW_NFS_DIRECTORY_RENAME", "true")
+    second = tmp_path / "second"
+    second.mkdir()
+    with pytest.raises(RuntimeError, match="unsupported"):
+        rename_directory_noreplace(second, tmp_path / "second_new")
+
+
+def test_setting_is_on_the_settings_page_and_off_by_default():
+    from app import config_store
+    assert "ALLOW_NFS_DIRECTORY_RENAME" in config_store.FIELDS["Safety"]
+    assert config_store.DEFAULTS["ALLOW_NFS_DIRECTORY_RENAME"] == "false"
+    assert "ALLOW_NFS_DIRECTORY_RENAME" in config_store.BOOLS

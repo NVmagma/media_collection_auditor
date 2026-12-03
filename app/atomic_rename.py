@@ -34,7 +34,9 @@ def rename_directory_noreplace(source: str | Path, destination: str | Path) -> N
 
 
 def _fallback_enabled():
-    return os.environ.get(FALLBACK_SETTING, "false").strip().lower() == "true"
+    """Saved dashboard settings win over the container variable, as for other settings."""
+    from app.config_store import setting
+    return str(setting(FALLBACK_SETTING, "false")).strip().lower() == "true"
 
 
 def _guarded_directory_rename(source_fd, source, destination_fd, destination):
