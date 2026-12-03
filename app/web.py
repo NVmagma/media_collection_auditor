@@ -318,7 +318,14 @@ def integration_bottlenecks():
         return {'status': error}, 400
     try:
         config = load_config()
+        # load_config drops keys the Settings page does not list, but the worker reads the saved consent from the file.
+        try:
+            from app.json_worker_service import read_saved_settings
+            consent = read_saved_settings().get('REMOVAL_DELETION_CONSENT')
+        except ValueError:
+            consent = None
         settings = {**os.environ, **config}
+        if consent: settings['REMOVAL_DELETION_CONSENT'] = consent
         zone = ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
         now = datetime.now(zone).replace(tzinfo=None)
         state = read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state

@@ -214,3 +214,19 @@ def test_entry_names_follow_the_title_details_setting(report, monkeypatch):
     shown = get(client)
     assert shown.json['library_checks'][0]['inventory_issues'][0]['entries'] == ['.stfolder', 'notes.txt']
     assert any('[.stfolder, notes.txt]' in f['message'] for f in shown.json['findings'])
+
+
+def test_saved_deletion_consent_is_read_from_the_settings_file(report, monkeypatch):
+    """The Settings page does not list the consent key, so the usual config reader drops it."""
+    client, _ = report
+    import json_worker_service
+    monkeypatch.setenv('ALLOW_PERMANENT_DELETE', 'true')
+    monkeypatch.setattr(json_worker_service, 'read_saved_settings',
+                        lambda: {'REMOVAL_DELETION_CONSENT': 'arr-removal-v1'}, raising=False)
+    monkeypatch.setattr('app.json_worker_service.read_saved_settings',
+                        lambda: {'REMOVAL_DELETION_CONSENT': 'arr-removal-v1'})
+    gates = get(client).json['gates']
+    assert gates['deletion_consent_saved'] is True and gates['deletion_effective'] is True
+    monkeypatch.setattr('app.json_worker_service.read_saved_settings', lambda: {})
+    monkeypatch.delenv('REMOVAL_DELETION_CONSENT', raising=False)
+    assert get(client).json['gates']['deletion_consent_saved'] is False
