@@ -52,6 +52,9 @@ they came from. Groups of kind `integration` mean a whole library's Jellyfin or 
 not be trusted, which holds back every title in it. Scans recorded before this reason list was
 extended still show `policy_review` until the next scan. `library_checks` lists, per library,
 whether the last scan's inventory, Jellyfin and Radarr/Sonarr checks completed, with a short fixed
-description of any failure (an error type plus a known message, never service output).
+description of any failure (an error type plus a known message, never service output). When the local folder inventory is
+incomplete, `inventory_issues` names the stage and a fixed reason (`unsupported_stage_entry`,
+`ambiguous_title_stage`, `inventory_limit_exceeded` or `stage_unavailable_or_changed`); Jellyfin
+and Radarr/Sonarr are then not checked for that library.
 
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).

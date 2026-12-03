@@ -197,7 +197,7 @@ class JSONWorkerService:
                 moves_proposed=sum(row['outcome']=='proposed' for row in decisions),
                 discovery_changes=result.get('discovery_changes',result.get('clock_changes_applied')),
                 scanned_titles=result.get('scanned_titles'),json_decisions=decisions)
-            record['library_status']=_library_status(result.get('library_status'))
+            record['library_status']=_library_status(result.get('library_status'),result.get('inventory_issues'))
             record['title_details']=_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined)
             record['title_detail_pages']=[_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined,offset=offset) for offset in range(0,len(decisions),100)]
             with self.lock: self.execution_blocked=result.get('pending_operation_present') is True
@@ -229,7 +229,7 @@ class JSONWorkerService:
         return record
 
 
-def _library_status(value):
+def _library_status(value,issues=None):
     """Keep only known per-library collection facts. Failure text must be short and plain."""
     import re
     from app.media_libraries import valid_library_name
@@ -245,7 +245,14 @@ def _library_status(value):
         for key in ('jellyfin_failure','arr_failure'):
             text=item.get(key)
             row[key]=text if isinstance(text,str) and re.fullmatch(r"[A-Za-z0-9_ .:,;()'-]{1,160}",text) else None
+        row['inventory_issues']=[]
         rows.append(row)
+    reasons={'unsupported_stage_entry','ambiguous_title_stage','inventory_limit_exceeded','stage_unavailable_or_changed'}
+    for issue in issues if isinstance(issues,(list,tuple)) else ():
+        target=next((row for row in rows if isinstance(issue,dict) and row['library']==issue.get('library')),None)
+        if (target is not None and issue.get('stage') in ('Waiting','Holding','Keep','Removal')
+                and issue.get('reason') in reasons and len(target['inventory_issues'])<8):
+            target['inventory_issues'].append({'stage':issue['stage'],'reason':issue['reason']})
     return rows
 
 

@@ -184,3 +184,15 @@ def test_library_failure_cause_is_reported(report, monkeypatch):
     body = get(client).json
     assert body['library_checks'] == status
     assert any('Jellyfin check failed: ValueError: Incomplete Jellyfin page' in f['message'] for f in body['findings'])
+
+
+def test_incomplete_local_inventory_is_named_as_the_cause(report, monkeypatch):
+    client, _ = report
+    status = [{'library': 'Movies', 'inventory_complete': False, 'jellyfin_complete': False, 'arr_complete': False,
+               'titles': None, 'jellyfin_failure': 'inventory_incomplete', 'arr_failure': None,
+               'inventory_issues': [{'stage': 'Keep', 'reason': 'ambiguous_title_stage'}]}]
+    history = [record([detail('Held', 'jellyfin_collection_incomplete', stage='Holding')], library_status=status)]
+    monkeypatch.setattr(web, 'read_history', lambda limit=100: history)
+    messages = [f['message'] for f in get(client).json['findings']]
+    assert any('local folder inventory' in m and 'Keep: ambiguous_title_stage' in m for m in messages)
+    assert not any('Jellyfin check failed' in m for m in messages)

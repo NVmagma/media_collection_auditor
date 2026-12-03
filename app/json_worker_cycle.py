@@ -199,7 +199,7 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
             from app.orphan_cleanup import plan_cleanup,record_observations,decisions as orphan_decisions
             cleanup=plan_cleanup(attempt.session.state,plan,values,now)
             record_observations(attempt.session,cleanup)
-            report.update(scanned_titles=plan['scanned_titles'],library_status=plan.get('library_status'),
+            report.update(scanned_titles=plan['scanned_titles'],library_status=plan.get('library_status'),inventory_issues=plan.get('inventory_issues'),
                 decisions=orphan_decisions(plan,cleanup),
                 discovery_changes=plan['clock_changes_applied'])
             emit('execution')

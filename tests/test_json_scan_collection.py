@@ -292,5 +292,9 @@ def test_worker_record_keeps_only_clean_library_status():
     good = {'library': 'Movies', 'inventory_complete': True, 'jellyfin_complete': False, 'arr_complete': True,
             'titles': 12, 'jellyfin_failure': 'ValueError: Incomplete Jellyfin page', 'arr_failure': None}
     assert _library_status([good, {**good, 'library': 'TV', 'jellyfin_failure': 'http://secret/?token=abc'}]) == [
-        good, {**good, 'library': 'TV', 'jellyfin_failure': None}]
+        {**good, 'inventory_issues': []}, {**good, 'library': 'TV', 'jellyfin_failure': None, 'inventory_issues': []}]
+    issues = [{'library': 'Movies', 'stage': 'Keep', 'reason': 'ambiguous_title_stage'},
+              {'library': 'Movies', 'stage': 'Keep', 'reason': 'raw error /private/path'}]
+    kept = _library_status([good], issues)[0]['inventory_issues']
+    assert kept == [{'stage': 'Keep', 'reason': 'ambiguous_title_stage'}]
     assert _library_status('nope') is None and _library_status([{'library': '../x'}]) is None

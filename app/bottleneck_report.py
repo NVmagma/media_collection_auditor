@@ -232,13 +232,23 @@ def findings(funnel, gate, grouped, flow, checks=None):
     if waiting_due:
         items.append(('waiting_overdue', 'low',
                       f'{waiting_due} title(s) are past the Waiting period but have not moved to Holding.'))
-    causes = {}
+    causes, local = {}, {}
     for check in checks or ():
         if isinstance(check, dict):
             causes[check.get('library')] = (check.get('jellyfin_failure'), check.get('arr_failure'))
+            if check.get('inventory_complete') is False:
+                local[check.get('library')] = check.get('inventory_issues') or []
     for group in grouped['groups']:
         if group['kind'] == 'integration' and group['count']:
             jellyfin, arr = causes.get(group['library'], (None, None))
+            if group['library'] in local:
+                issues = '; '.join(f"{row['stage']}: {row['reason']}" for row in local[group['library']]
+                                   if isinstance(row, dict)) or 'cause not recorded'
+                items.append((group['reason_code'], 'high',
+                              f"{group['count']} {group['library']} title(s) in {group['stage']} are held back because "
+                              f"the local folder inventory for {group['library']} is incomplete ({issues}). "
+                              'Jellyfin and Radarr/Sonarr were not checked for this library.'))
+                continue
             detail = ''.join(f' {name} check failed: {text}.' for name, text in (('Jellyfin', jellyfin), ('Radarr/Sonarr', arr)) if text)
             items.append((group['reason_code'], 'high',
                           f"{group['count']} {group['library']} title(s) in {group['stage']} are held back: "
