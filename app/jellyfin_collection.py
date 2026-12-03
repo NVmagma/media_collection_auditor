@@ -38,6 +38,40 @@ def safe_failure(error):
     return name
 
 
+def _lacks_library_access(policy, library_id):
+    """True only when Jellyfin's own policy clearly shuts this user out of the library."""
+    if not isinstance(policy, dict) or type(policy.get("EnableAllFolders")) is not bool:
+        return False
+    if policy["EnableAllFolders"]:
+        blocked = policy.get("BlockedMediaFolders")
+        return isinstance(blocked, list) and library_id in blocked
+    enabled = policy.get("EnabledFolders")
+    return isinstance(enabled, list) and library_id not in enabled
+
+
+def _users_without_access(fetch, users, missing, path):
+    """Users missing from the results whose Jellyfin policy gives them no access to the title's library."""
+    folders = fetch("/Library/VirtualFolders", None)
+    if not isinstance(folders, list):
+        return set()
+    owners = []
+    for folder in folders:
+        if not isinstance(folder, dict) or not isinstance(folder.get("ItemId"), str) or not folder["ItemId"]:
+            continue
+        for location in folder.get("Locations") or ():
+            if isinstance(location, str) and location.startswith("/") and path.startswith(location.rstrip("/") + "/"):
+                owners.append((len(location), folder["ItemId"]))
+    if not owners:
+        return set()
+    longest = max(length for length, _ in owners)
+    library_ids = {library_id for length, library_id in owners if length == longest}
+    if len(library_ids) != 1:
+        return set()
+    library_id = next(iter(library_ids))
+    return {user["Id"] for user in users
+            if user.get("Id") in missing and _lacks_library_access(user.get("Policy"), library_id)}
+
+
 def validated_tag_names(tag_names=None):
     names = DEFAULT_TAG_NAMES if tag_names is None else tag_names
     if (not isinstance(names, dict) or set(names) != set(DEFAULT_TAG_NAMES)
@@ -52,7 +86,8 @@ def validated_tag_names(tag_names=None):
 
 
 def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
-                              page_size=PAGE_SIZE, tag_names=None, excluded_series_path=None):
+                              page_size=PAGE_SIZE, tag_names=None, excluded_series_path=None,
+                              ignore_users_without_library_access=False):
     if (jellyfin_type not in ("Movie", "Series") or not isinstance(folder, str)
             or not folder or folder in (".", "..") or "/" in folder or chr(92) in folder):
         raise ValueError("Movie/Series and single folder name required")
@@ -149,7 +184,16 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
     if not matched:
         blockers.append("jellyfin_title_unmatched")
     if matched:
-        if {uid for uid, *_ in matched} != set(ids):
+        covered = {uid for uid, *_ in matched}
+        if covered != set(ids) and ignore_users_without_library_access is True:
+            # Opt-in: a user whose Jellyfin policy denies the title's library cannot see it, so do not require it.
+            try:
+                paths = {path for _, _, path, _, _ in matched}
+                if len(paths) == 1:
+                    covered |= _users_without_access(fetch, users, set(ids) - covered, next(iter(paths)))
+            except Exception:
+                pass  # Any doubt keeps the full coverage requirement.
+        if covered != set(ids):
             blockers.append("jellyfin_title_user_coverage_incomplete")
         # The same Jellyfin item may appear for several users. Different
         # item IDs or paths are ambiguous, even when the folder names match.

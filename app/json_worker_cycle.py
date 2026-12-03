@@ -152,7 +152,8 @@ class JSONMoveServices:
             token=values.get('JELLYFIN_API_TOKEN',''))
         result=collect_title_observation(fetch=fetch,jellyfin_type='Series' if is_tv_library(request.library, request.media_type) else 'Movie',
             folder=request.title,media_key=media_key_for(request.library, request.title, request.media_type),
-            now=now,tag_names=tags)
+            now=now,tag_names=tags,
+            ignore_users_without_library_access=values.get('JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS','false')=='true')
         return result['signals'] if result['status'] == 'shape_valid_untrusted' and not result['blockers'] else None
 
 
