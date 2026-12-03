@@ -18,6 +18,7 @@ have `Cache-Control: no-store` and describe observations, not action authority.
 | `/api/v1/scan-history` | Filtered, paginated recent recorded scans |
 | `/api/v1/proposals` | Latest recorded proposal counts, separate from active work |
 | `/api/v1/backup-status` | Integrity of an explicitly selected JSON backup packet |
+| `/api/v1/bottlenecks` | Where saved lifecycle records are stuck, with gates, reason codes and throughput |
 
 Title lists contain whole-title lifecycle records. Individual staged TV seasons
 are currently available in the auditor dashboard rather than these lists.
@@ -38,5 +39,14 @@ Backup status requires all of `INTEGRATION_API_BACKUP_DIRECTORY`,
 `INTEGRATION_API_BACKUP_FINGERPRINT`. No request parameter can choose a file.
 The reader validates the receipt and both tracking/settings payload hashes. It
 returns no packet contents, private paths, credentials or restore permission.
+
+Bottlenecks combines saved tracking dates, the latest completed scan's recorded reason
+codes, and non-secret safety gates (dry run, deletion consent, action limits, unresolved
+operations). `funnel` counts records per library and stage and how many are past their
+waiting period; `findings` ranks plain-language causes. It reads saved data only and never
+contacts Jellyfin, Radarr, Sonarr or the media folders. Title names are omitted unless the
+request adds `titles=true` and `INTEGRATION_API_TITLE_DETAILS=true`; then `reason`, `library`
+and `stage` filter at most twenty titles. See [MCP server](mcp-server.md) to use these routes
+from an AI assistant.
 
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).

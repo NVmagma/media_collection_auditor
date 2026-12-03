@@ -1,0 +1,142 @@
+"""The bottleneck report explains stuck titles from saved data and never acts."""
+import json
+from datetime import datetime, timedelta
+
+import pytest
+
+import web
+from tests.test_integration_api import api, AUTH, TOKEN  # noqa: F401  (api is a fixture)
+
+NOW = datetime(2026, 12, 3, 12, 0, 0)
+
+
+def stamp(days):
+    return (NOW - timedelta(days=days)).isoformat()
+
+
+def detail(title, reason, stage='Removal', library='Movies', outcome='skipped', destination=None):
+    return {'title': title, 'library': library, 'stage': stage, 'destination': destination,
+            'reason_code': reason, 'outcome': outcome}
+
+
+def record(items, *, dry_run=False, result='completed', **extra):
+    page = {'schema_version': 1, 'total_records': len(items), 'items': items}
+    return {'id': 'a' * 32, 'worker_mode': 'json_serialized', 'result': result, 'dry_run': dry_run,
+            'trigger': 'scheduled', 'started_at': '2026-12-03T03:00:00+00:00',
+            'title_details': page, **extra}
+
+
+@pytest.fixture
+def report(api, monkeypatch):
+    client, state = api
+    state.write_text(json.dumps({
+        'first_seen': {'Old Movie': stamp(45), 'Fresh': stamp(2), 'TV/Old Show': stamp(70)},
+        'queued': {'Held': stamp(9)},
+        'in_removal': {'Doomed': stamp(10), 'Protected One': stamp(12), 'Soon': stamp(1)},
+        'keep_seen': {'Kept': stamp(100)}}))
+    monkeypatch.setenv('ENABLE_TV', 'true')
+    monkeypatch.setenv('ALLOW_PERMANENT_DELETE', 'false')
+    monkeypatch.setenv('DRY_RUN', 'false')
+    monkeypatch.setattr(web, 'datetime', type('D', (datetime,), {'now': classmethod(lambda cls, tz=None: NOW)}))
+    monkeypatch.setattr(web, 'selected_run_snapshot', lambda snapshot: {'running': False, 'queued': False})
+    history = [record([
+        detail('Doomed', 'deletion_not_authorized'),
+        detail('Protected One', 'deletion_protected'),
+        detail('Soon', 'removal_period'),
+        detail('Old Movie', 'waiting_expired', stage='Waiting', outcome='planned', destination='Holding')])]
+    monkeypatch.setattr(web, 'read_history', lambda limit=100: history)
+    return client, state
+
+
+def get(client, query=''):
+    return client.get('/api/v1/bottlenecks' + query, headers=AUTH)
+
+
+def test_requires_token(report):
+    client, _ = report
+    assert client.get('/api/v1/bottlenecks').status_code == 401
+
+
+def test_funnel_gates_and_findings(report):
+    client, state = report
+    before = state.read_bytes()
+    response = get(client)
+    assert response.status_code == 200
+    body = response.json
+    assert body['read_only'] and not body['media_actions_authorized'] and not body['freshness_verified']
+    assert response.headers['Cache-Control'] == 'no-store'
+    movies = next(row for row in body['funnel'] if row['library'] == 'Movies')['stages']
+    assert movies['Waiting']['count'] == 2
+    assert movies['Waiting']['due_count'] == 1 and movies['Waiting']['wait_days'] == 30
+    assert movies['Holding']['due_count'] == 1
+    assert movies['Removal']['count'] == 3 and movies['Removal']['due_count'] == 2
+    assert movies['Keep']['due_count'] is None
+    tv = next(row for row in body['funnel'] if row['library'] == 'TV')['stages']
+    assert tv['Waiting']['due_count'] == 1 and tv['Waiting']['wait_days'] == 60
+    assert body['gates']['dry_run'] is False and body['gates']['deletion_effective'] is False
+    codes = {item['code'] for item in body['findings']}
+    assert {'deletion_not_authorized', 'holding_overdue', 'waiting_overdue', 'deletion_protected'} <= codes
+    assert body['findings'][0]['severity'] == 'high'
+    groups = {(g['reason_code'], g['kind']) for g in body['recorded_decisions']['groups']}
+    assert ('removal_period', 'time') in groups and ('deletion_not_authorized', 'gate') in groups
+    assert state.read_bytes() == before
+
+
+def test_titles_hidden_unless_enabled_and_requested(report, monkeypatch):
+    client, _ = report
+    text = get(client).text
+    assert body_free_of_titles(text)
+    assert get(client).json['titles'] is None
+    assert get(client, '?titles=true').status_code == 404
+    monkeypatch.setenv('INTEGRATION_API_TITLE_DETAILS', 'true')
+    response = get(client, '?titles=true&reason=deletion_protected')
+    assert response.status_code == 200
+    items = response.json['titles']['items']
+    assert [row['title'] for row in items] == ['Protected One']
+    assert response.json['titles']['total_matching'] == 1
+
+
+def body_free_of_titles(text):
+    return all(name not in text for name in ('Doomed', 'Protected One', 'Old Movie'))
+
+
+@pytest.mark.parametrize('query', ['?titles=maybe', '?bogus=1', '?titles=true&titles=true', '?reason=deletion_protected',
+                                   '?titles=true&reason=nope', '?titles=true&library=Nowhere',
+                                   '?titles=true&stage=Bad'])
+def test_invalid_queries_are_rejected(report, monkeypatch, query):
+    client, _ = report
+    monkeypatch.setenv('INTEGRATION_API_TITLE_DETAILS', 'true')
+    assert get(client, query).status_code == 400
+
+
+def test_dry_run_is_called_out(report, monkeypatch):
+    client, _ = report
+    monkeypatch.setenv('DRY_RUN', 'true')
+    codes = {item['code'] for item in get(client).json['findings']}
+    assert 'dry_run_blocks_deletion' in codes
+
+
+def test_rate_limit_is_reported_when_deletion_is_enabled(report, monkeypatch):
+    client, _ = report
+    monkeypatch.setenv('ALLOW_PERMANENT_DELETE', 'true')
+    monkeypatch.setenv('REMOVAL_DELETION_CONSENT', 'arr-removal-v1')
+    body = get(client).json
+    assert body['gates']['deletion_effective'] is True
+    assert 'deletion_rate_limit' in {item['code'] for item in body['findings']}
+
+
+def test_missing_history_and_state_fail_safely(report, monkeypatch):
+    client, state = report
+    monkeypatch.setattr(web, 'read_history', lambda limit=100: [])
+    body = get(client).json
+    assert body['recorded_decisions']['status'] == 'unavailable'
+    assert 'no_recorded_decisions' in {item['code'] for item in body['findings']}
+    state.unlink()
+    response = get(client)
+    assert response.status_code == 503 and response.json['status'] == 'unavailable'
+
+
+def test_route_is_listed_in_readiness(report):
+    client, _ = report
+    assert '/api/v1/bottlenecks' in client.get('/api/v1/readiness', headers=AUTH).json['routes']
+    assert TOKEN not in get(client).text
