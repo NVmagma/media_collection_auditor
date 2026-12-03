@@ -146,6 +146,15 @@ def _record_rows(record):
     return rows, bool(partial)
 
 
+def library_checks(history):
+    """Per-library Jellyfin/Arr completeness and the recorded reason, from the latest completed scan."""
+    for record in history:
+        if (isinstance(record, dict) and record.get('worker_mode') == 'json_serialized'
+                and record.get('result') == 'completed' and isinstance(record.get('library_status'), list)):
+            return record['library_status']
+    return None
+
+
 def blockers(history, libraries):
     """Group the latest recorded decisions by reason code."""
     latest = next((record for record in history if isinstance(record, dict)
@@ -188,7 +197,7 @@ def throughput(history):
             'live_deletions_completed': sum(scan['deletions_completed'] or 0 for scan in live)}
 
 
-def findings(funnel, gate, grouped, flow):
+def findings(funnel, gate, grouped, flow, checks=None):
     """Turn the numbers into short, plain statements ranked by likely impact."""
     items = []
     removal_due = sum(entry['stages']['Removal']['due_count'] or 0 for entry in funnel)
@@ -223,11 +232,17 @@ def findings(funnel, gate, grouped, flow):
     if waiting_due:
         items.append(('waiting_overdue', 'low',
                       f'{waiting_due} title(s) are past the Waiting period but have not moved to Holding.'))
+    causes = {}
+    for check in checks or ():
+        if isinstance(check, dict):
+            causes[check.get('library')] = (check.get('jellyfin_failure'), check.get('arr_failure'))
     for group in grouped['groups']:
         if group['kind'] == 'integration' and group['count']:
+            jellyfin, arr = causes.get(group['library'], (None, None))
+            detail = ''.join(f' {name} check failed: {text}.' for name, text in (('Jellyfin', jellyfin), ('Radarr/Sonarr', arr)) if text)
             items.append((group['reason_code'], 'high',
                           f"{group['count']} {group['library']} title(s) in {group['stage']} are held back: "
-                          f"{group['explanation']} Check the Jellyfin/Radarr/Sonarr connection and mounts."))
+                          f"{group['explanation']}{detail or ' Check the Jellyfin/Radarr/Sonarr connection and mounts.'}"))
         elif group['kind'] == 'title' and group['count']:
             items.append((group['reason_code'], 'medium',
                           f"{group['count']} {group['library']} title(s) in {group['stage']}: {group['explanation']}"))
@@ -261,8 +276,9 @@ def build_report(*, state, history, settings, run, now, include_titles=False, re
         'gates': gate,
         'recorded_decisions': {key: grouped[key] for key in ('status', 'attempt', 'groups')}
                               | {'partial': grouped.get('partial')},
+        'library_checks': library_checks(history),
         'throughput': flow,
-        'findings': findings(funnel, gate, grouped, flow),
+        'findings': findings(funnel, gate, grouped, flow, library_checks(history)),
         'titles': None,
     }
     if include_titles:

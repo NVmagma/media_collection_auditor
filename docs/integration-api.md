@@ -50,6 +50,8 @@ and `stage` filter at most twenty titles. See [MCP server](mcp-server.md) to use
 from an AI assistant. A title lookup (`titles=true`) returns only the matching rows and the scan
 they came from. Groups of kind `integration` mean a whole library's Jellyfin or Arr data could
 not be trusted, which holds back every title in it. Scans recorded before this reason list was
-extended still show `policy_review` until the next scan.
+extended still show `policy_review` until the next scan. `library_checks` lists, per library,
+whether the last scan's inventory, Jellyfin and Radarr/Sonarr checks completed, with a short fixed
+description of any failure (an error type plus a known message, never service output).
 
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).

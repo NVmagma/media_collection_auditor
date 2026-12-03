@@ -173,3 +173,14 @@ def test_every_decision_reason_has_a_label():
                    re.findall(r":'(arr_[a-z_]+)'", source))
     emitted |= {'content_unavailable', 'no_video_unknown_files', 'future_content_timestamp'}
     assert emitted - set(REASONS) == set()
+
+
+def test_library_failure_cause_is_reported(report, monkeypatch):
+    client, _ = report
+    status = [{'library': 'Movies', 'inventory_complete': True, 'jellyfin_complete': False, 'arr_complete': True,
+               'titles': 465, 'jellyfin_failure': 'ValueError: Incomplete Jellyfin page', 'arr_failure': None}]
+    history = [record([detail('Held', 'jellyfin_collection_incomplete', stage='Holding')], library_status=status)]
+    monkeypatch.setattr(web, 'read_history', lambda limit=100: history)
+    body = get(client).json
+    assert body['library_checks'] == status
+    assert any('Jellyfin check failed: ValueError: Incomplete Jellyfin page' in f['message'] for f in body['findings'])

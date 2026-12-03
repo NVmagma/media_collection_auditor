@@ -269,3 +269,28 @@ def test_future_content_is_checked_for_keep_without_starting_season_staging(serv
     row=next(row for row in result['decisions'] if row.media_key=='TV/Show A')
     assert row.destination is None and row.reason=='future_content_timestamp'
     assert 'Show A' not in result['season_titles']
+
+
+def test_library_failures_are_named_with_fixed_text_only(services):
+    server,*_ = services; server.mode = 'bad_pagination'
+    movies = collect(services)['library_status'][0]
+    assert movies['jellyfin_failure'] == 'ValueError: Jellyfin result count changed during pagination'
+    assert movies['arr_failure'] is None
+    server.mode = 'tv_jf_failure'
+    result = collect(services)
+    tv = next(row for row in result['library_status'] if row['library'] == 'TV')
+    assert tv['jellyfin_failure'] and 'synthetic' not in tv['jellyfin_failure'] and '401' not in tv['jellyfin_failure']
+    server.mode = 'sonarr_failure'
+    tv = next(row for row in collect(services)['library_status'] if row['library'] == 'TV')
+    assert tv['arr_failure'] and tv['jellyfin_failure'] is None and 'synthetic' not in tv['arr_failure']
+    healthy = next(row for row in collect(services)['library_status'] if row['library'] == 'Movies')
+    assert healthy['jellyfin_failure'] is None and healthy['arr_failure'] is None
+
+
+def test_worker_record_keeps_only_clean_library_status():
+    from app.json_worker_service import _library_status
+    good = {'library': 'Movies', 'inventory_complete': True, 'jellyfin_complete': False, 'arr_complete': True,
+            'titles': 12, 'jellyfin_failure': 'ValueError: Incomplete Jellyfin page', 'arr_failure': None}
+    assert _library_status([good, {**good, 'library': 'TV', 'jellyfin_failure': 'http://secret/?token=abc'}]) == [
+        good, {**good, 'library': 'TV', 'jellyfin_failure': None}]
+    assert _library_status('nope') is None and _library_status([{'library': '../x'}]) is None

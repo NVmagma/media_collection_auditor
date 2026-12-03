@@ -197,6 +197,7 @@ class JSONWorkerService:
                 moves_proposed=sum(row['outcome']=='proposed' for row in decisions),
                 discovery_changes=result.get('discovery_changes',result.get('clock_changes_applied')),
                 scanned_titles=result.get('scanned_titles'),json_decisions=decisions)
+            record['library_status']=_library_status(result.get('library_status'))
             record['title_details']=_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined)
             record['title_detail_pages']=[_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined,offset=offset) for offset in range(0,len(decisions),100)]
             with self.lock: self.execution_blocked=result.get('pending_operation_present') is True
@@ -226,6 +227,26 @@ class JSONWorkerService:
             ' verified_moves='+str(record.get('moves_completed'))+
             ' outcome='+str(record.get('result_basis')),flush=True)
         return record
+
+
+def _library_status(value):
+    """Keep only known per-library collection facts. Failure text must be short and plain."""
+    import re
+    from app.media_libraries import valid_library_name
+    if not isinstance(value,(list,tuple)) or len(value)>16: return None
+    rows=[]
+    for item in value:
+        if not isinstance(item,dict) or not valid_library_name(item.get('library')): return None
+        row={'library':item['library']}
+        for key in ('inventory_complete','jellyfin_complete','arr_complete'):
+            row[key]=item.get(key) if type(item.get(key)) is bool else None
+        count=item.get('titles')
+        row['titles']=count if type(count) is int and 0<=count<=100000 else None
+        for key in ('jellyfin_failure','arr_failure'):
+            text=item.get(key)
+            row[key]=text if isinstance(text,str) and re.fullmatch(r"[A-Za-z0-9_ .:,;()'-]{1,160}",text) else None
+        rows.append(row)
+    return rows
 
 
 def _title_details(decisions,completed,result,uncertain=None,deleted=(),quarantined=(),*,offset=0):
