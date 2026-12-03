@@ -140,3 +140,36 @@ def test_route_is_listed_in_readiness(report):
     client, _ = report
     assert '/api/v1/bottlenecks' in client.get('/api/v1/readiness', headers=AUTH).json['routes']
     assert TOKEN not in get(client).text
+
+
+def test_title_lookup_returns_only_matching_rows(report, monkeypatch):
+    client, _ = report
+    monkeypatch.setenv('INTEGRATION_API_TITLE_DETAILS', 'true')
+    body = get(client, '?titles=true&stage=Removal').json
+    assert set(body) == {'schema_version', 'status', 'read_only', 'media_actions_authorized',
+                         'freshness_verified', 'basis', 'generated_at', 'scan', 'titles'}
+    assert body['titles']['total_matching'] == 3 and body['scan']['mode'] == 'live'
+
+
+def test_integration_failures_are_named_not_policy_review(report, monkeypatch):
+    client, _ = report
+    history = [record([detail('Held', 'jellyfin_collection_incomplete', stage='Holding'),
+                       detail('Kept', 'arr_catalog_unavailable', stage='Keep')])]
+    monkeypatch.setattr(web, 'read_history', lambda limit=100: history)
+    body = get(client).json
+    kinds = {g['reason_code']: g['kind'] for g in body['recorded_decisions']['groups']}
+    assert kinds == {'jellyfin_collection_incomplete': 'integration', 'arr_catalog_unavailable': 'integration'}
+    assert any(f['severity'] == 'high' and 'connection' in f['message'] for f in body['findings'])
+
+
+def test_every_decision_reason_has_a_label():
+    """Unlabelled reasons are shown as policy_review and hide the real cause."""
+    import re
+    from pathlib import Path
+    from app.scan_details import REASONS
+    source = (Path(__file__).resolve().parents[1] / 'app' / 'json_lifecycle_plan.py').read_text()
+    emitted = set(re.findall(r"reason\s*=\s*'([a-z_]+)'", source))
+    emitted |= set(re.findall(r"reason\s*=\s*\{[^}]*\}", source) and
+                   re.findall(r":'(arr_[a-z_]+)'", source))
+    emitted |= {'content_unavailable', 'no_video_unknown_files', 'future_content_timestamp'}
+    assert emitted - set(REASONS) == set()

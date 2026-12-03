@@ -21,6 +21,9 @@ STAGE_SECTIONS = (('Waiting', 'first_seen'), ('Holding', 'queued'),
 # Reason codes that mean a title is waiting on time rather than blocked.
 TIME_REASONS = {'waiting_period', 'holding_period', 'removal_period'}
 # Reason codes that point at a configuration gate rather than a title problem.
+# Reason codes that mean a whole library's Jellyfin or Arr data could not be trusted.
+INTEGRATION_REASONS = {'jellyfin_collection_incomplete', 'arr_catalog_unavailable', 'jellyfin_unavailable',
+                       'deletion_protection_unavailable'}
 GATE_REASONS = {'deletion_not_authorized', 'action_cap', 'discovery_checkpoint_required',
                 'unresolved_operation'}
 PER_LIBRARY_ACTION_LIMIT = 5
@@ -156,7 +159,8 @@ def blockers(history, libraries):
                      if row['library'] in libraries)
     groups = [{'library': lib, 'stage': stage, 'reason_code': code, 'count': count,
                'explanation': REASONS.get(code, ''),
-               'kind': 'time' if code in TIME_REASONS else 'gate' if code in GATE_REASONS else 'title'}
+               'kind': 'time' if code in TIME_REASONS else 'gate' if code in GATE_REASONS
+                       else 'integration' if code in INTEGRATION_REASONS else 'title'}
               for (lib, stage, code), count in counts.most_common()]
     dry = latest.get('dry_run')
     return {'status': 'recorded', 'partial': partial,
@@ -220,7 +224,11 @@ def findings(funnel, gate, grouped, flow):
         items.append(('waiting_overdue', 'low',
                       f'{waiting_due} title(s) are past the Waiting period but have not moved to Holding.'))
     for group in grouped['groups']:
-        if group['kind'] == 'title' and group['count']:
+        if group['kind'] == 'integration' and group['count']:
+            items.append((group['reason_code'], 'high',
+                          f"{group['count']} {group['library']} title(s) in {group['stage']} are held back: "
+                          f"{group['explanation']} Check the Jellyfin/Radarr/Sonarr connection and mounts."))
+        elif group['kind'] == 'title' and group['count']:
             items.append((group['reason_code'], 'medium',
                           f"{group['count']} {group['library']} title(s) in {group['stage']}: {group['explanation']}"))
     if grouped['status'] == 'unavailable':
@@ -258,6 +266,10 @@ def build_report(*, state, history, settings, run, now, include_titles=False, re
         'titles': None,
     }
     if include_titles:
+        # A title lookup only needs the matching rows and the scan they came from.
+        report = {key: report[key] for key in ('schema_version', 'status', 'read_only', 'media_actions_authorized',
+                                               'freshness_verified', 'basis', 'generated_at')}
+        report['scan'] = grouped['attempt']
         rows = [row for row in grouped['rows']
                 if (reason is None or row['reason_code'] == reason)
                 and (library is None or row['library'] == library)

@@ -47,6 +47,9 @@ waiting period; `findings` ranks plain-language causes. It reads saved data only
 contacts Jellyfin, Radarr, Sonarr or the media folders. Title names are omitted unless the
 request adds `titles=true` and `INTEGRATION_API_TITLE_DETAILS=true`; then `reason`, `library`
 and `stage` filter at most twenty titles. See [MCP server](mcp-server.md) to use these routes
-from an AI assistant.
+from an AI assistant. A title lookup (`titles=true`) returns only the matching rows and the scan
+they came from. Groups of kind `integration` mean a whole library's Jellyfin or Arr data could
+not be trusted, which holds back every title in it. Scans recorded before this reason list was
+extended still show `policy_review` until the next scan.
 
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).
