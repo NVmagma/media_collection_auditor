@@ -177,6 +177,7 @@ def test_unsupported_stage_entries_are_named_without_paths(local):
     waiting = Path(values['RADARR_TRANSIENT_PATH'])
     (waiting/'.stfolder').mkdir(); (waiting/'notes.txt').write_text('stray')
     (waiting/'.DS_Store').write_bytes(b'ignored housekeeping')
+    (waiting/'.nfs.2005104a.faff').write_bytes(b'ignored NFS leftover')
     (waiting/'link').symlink_to(waiting/'Movie')
     result = run(local)
     issue, = result['inventory_issues']

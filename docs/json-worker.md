@@ -90,7 +90,8 @@ fresh protection, an exact Sonarr source, unchanged contents, and a valid saved
 clock. It does not rewrite file dates. Future content dates continue to block
 aging moves toward Holding and do not approve deletion.
 
-The Library view omits `.deletedByTMM` housekeeping folders and folders verified
+Scans and the Library view ignore `.nfs*` files, which an NFS client leaves behind when a file is
+deleted while still open. The Library view omits `.deletedByTMM` housekeeping folders and folders verified
 to contain only metadata. This does not remove files or change tracking. Unknown
 or unreadable contents stay visible; Cleanup Review and tracking coverage remain
 separate from the filtered Library view.
