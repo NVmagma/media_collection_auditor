@@ -1,8 +1,14 @@
 """Move a folder on Linux without overwriting an existing destination.
 
-Do not fall back to os.rename. Another process could create the destination
-after the initial check. If the filesystem cannot do this safely, stop and leave
-the pending intent in place.
+Do not fall back to os.rename by default. Another process could create the
+destination after the initial check. If the filesystem cannot do this safely,
+stop and leave the pending intent in place.
+
+NFS cannot do a no-replace rename. Setting ALLOW_NFS_DIRECTORY_RENAME=true allows
+a narrow fallback for directories only: the destination must be absent just
+before a plain rename. A directory rename cannot replace a directory that has
+content (it fails with ENOTEMPTY) or a file (ENOTDIR). The one gap is an empty
+folder that appears in the instant between the check and the rename.
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ import stat
 
 _AT_FDCWD = -100
 _RENAME_NOREPLACE = 1
+FALLBACK_SETTING = "ALLOW_NFS_DIRECTORY_RENAME"
 
 
 def rename_directory_noreplace(source: str | Path, destination: str | Path) -> None:
@@ -24,6 +31,25 @@ def rename_directory_noreplace(source: str | Path, destination: str | Path) -> N
         raise RuntimeError("Atomic no-replace rename requires Linux")
     source, destination = os.fspath(source), os.fspath(destination)
     _renameat2(_AT_FDCWD, source, _AT_FDCWD, destination)
+
+
+def _fallback_enabled():
+    return os.environ.get(FALLBACK_SETTING, "false").strip().lower() == "true"
+
+
+def _guarded_directory_rename(source_fd, source, destination_fd, destination):
+    """Rename a directory only if the destination is absent just before the call."""
+    source_dir = None if source_fd == _AT_FDCWD else source_fd
+    destination_dir = None if destination_fd == _AT_FDCWD else destination_fd
+    if not stat.S_ISDIR(os.stat(source, dir_fd=source_dir, follow_symlinks=False).st_mode):
+        raise RuntimeError("Atomic no-replace rename unsupported for non-directories")
+    try:
+        os.stat(destination, dir_fd=destination_dir, follow_symlinks=False)
+    except FileNotFoundError:
+        pass
+    else:
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), destination)
+    os.rename(source, destination, src_dir_fd=source_dir, dst_dir_fd=destination_dir)
 
 
 def _renameat2(source_fd, source, destination_fd, destination):
@@ -41,6 +67,8 @@ def _renameat2(source_fd, source, destination_fd, destination):
     if rc != 0:
         error = ctypes.get_errno()
         if error in (errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP, errno.ENOTSUP):
+            if _fallback_enabled():
+                return _guarded_directory_rename(source_fd, source, destination_fd, destination)
             raise RuntimeError("Atomic no-replace rename unsupported") from OSError(
                 error, os.strerror(error))
         raise OSError(error, os.strerror(error), destination)
