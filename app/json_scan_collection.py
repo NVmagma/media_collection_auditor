@@ -117,7 +117,8 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                             season_args['excluded_series_path'] = str(season_holding_root(settings) / title.folder)
                     result = collect_title_observation(fetch=cached,
                         jellyfin_type='Series' if is_tv_library(inventory.library, inventory.media_type) else 'Movie',
-                        folder=title.folder,media_key=initial.media_key,now=now,tag_names=tags,**season_args)
+                        folder=title.folder,media_key=initial.media_key,now=now,tag_names=tags,
+                        ignore_users_without_library_access=settings.get('JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS','false')=='true',**season_args)
                     if (supports_season_retention(inventory.library, inventory.media_type) and season_enabled
                             and result['status'] == 'shape_valid_untrusted'
                             and (season_args or 'one-season' in (result.get('observed_tags') or ()))):

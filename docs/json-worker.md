@@ -110,3 +110,22 @@ absent immediately before a plain rename, and a directory rename cannot replace 
 with contents or a file. The remaining gap is an empty folder created at the destination
 in the instant between the check and the rename. Files and symlinks are never moved this
 way. 
+## Jellyfin users without library access
+
+Before a title can move or be deleted, every Jellyfin user must be able to see it. The
+auditor reads each user's favorite, watched and tag state, and any one of them can
+protect a title. A title that some user cannot see is held back (`jellyfin_unavailable`).
+This matters for libraries such as Movies Removal when only some users are allowed to
+open them.
+
+Turn on **Ignore Jellyfin Users Without Library Access** in Settings (Safety) to skip
+only users whom Jellyfin's own settings deny access to the library holding the title.
+That means "Enable access to all libraries" is off and the library is not in their list, or
+the library is in their blocked folders. Everything else still blocks: a user who has
+access but cannot see the title (for example because of a blocked tag), an unreadable
+policy, or a library that cannot be identified from its folder paths.
+
+The trade-off: a skipped user's earlier favorite or watched mark for that title is not
+considered, because the auditor cannot read it. Users who can see the title are always
+counted. The option is off by default and applies to scans and to the final check before a
+move or deletion.
