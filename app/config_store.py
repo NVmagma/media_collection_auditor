@@ -109,7 +109,7 @@ FIELD_HELP = {
   "ALLOW_TV_SEASON_DELETE": ["Permanently Delete Expired TV Seasons", "Default off. Delete eligible older seasons only after their Leaving Soon grace period and fresh protection checks."],
   "ENABLE_TV_SEASON_RETENTION": ["Stage Older TV Seasons", "Opt in to one-season staging and keep-all restoration. Requires a separate writable season Holding directory on the same media filesystem."],
   "ORPHAN_CLEANUP_ENABLED": ["Quarantine Orphan Metadata Folders", "Default off. After 24 hours of unchanged observations, quarantine known sidecars only when no video exists and fresh Arr/Jellyfin checks confirm absence. Keep and unknown files are preserved; nothing is permanently deleted."],
-  "DAILY_RUN_TIME": ["Daily Scan Time", "Daily start in HH:MM. Manual scans share the one-hour cooldown; overlapping scans are blocked."],
+  "DAILY_RUN_TIME": ["Daily Scan Time", "Daily start in HH:MM. Manual scans share the 15-minute cooldown; overlapping scans are blocked."],
   "DAILY_RUN_TIMEZONE": ["Scan Time Zone", "IANA time zone for daily scans and lifecycle dates, such as America/Los_Angeles."],
   "JELLYFIN_REFRESH_AFTER_AUDIT": ["Refresh Jellyfin After Audit", "Request a Jellyfin library scan once after an audit that successfully moved media. Disabled for dry runs and audits with no moves."],
   "JELLYFIN_HOST_URL": [

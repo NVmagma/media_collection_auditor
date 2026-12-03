@@ -27,7 +27,7 @@ def test_manual_live_requires_confirmation_and_running_status_disables_reentry(p
     assert client.post('/api/run-now',json={'run_live_scan':True},headers=headers).status_code == 409
     worker.run_once(trigger='manual')
     response=client.post('/api/run-now',json={'run_live_scan':True},headers=headers)
-    assert response.status_code == 429 and int(response.headers['Retry-After']) == 3600
+    assert response.status_code == 429 and int(response.headers['Retry-After']) == 900
 
 
 def test_integration_token_and_foreign_origin_cannot_queue(page,monkeypatch):

@@ -11,7 +11,7 @@ See [installation](installation.md) for the current runtime image and mounts.
 
 Daily scans use `DAILY_RUN_TIME` and `DAILY_RUN_TIMEZONE`, falling back to `TZ`.
 The default daily time is 02:00. Set an explicit time zone to avoid surprises.
-Manual live scans require confirmation, share a one-hour cooldown with scheduled
+Manual live scans require confirmation, share a 15-minute cooldown with scheduled
 live scans, and cannot overlap. Applying settings does not start a scan.
 `RUN_INTERVAL_HOURS` is a legacy setting and does not control this worker's daily
 schedule.
@@ -90,7 +90,8 @@ fresh protection, an exact Sonarr source, unchanged contents, and a valid saved
 clock. It does not rewrite file dates. Future content dates continue to block
 aging moves toward Holding and do not approve deletion.
 
-The Library view omits `.deletedByTMM` housekeeping folders and folders verified
+Scans and the Library view ignore `.nfs*` files, which an NFS client leaves behind when a file is
+deleted while still open. The Library view omits `.deletedByTMM` housekeeping folders and folders verified
 to contain only metadata. This does not remove files or change tracking. Unknown
 or unreadable contents stay visible; Cleanup Review and tracking coverage remain
 separate from the filtered Library view.

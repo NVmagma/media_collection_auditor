@@ -1,4 +1,4 @@
-"""Test one-at-a-time scans, hourly cooldowns, daylight-saving schedules, and saved activity."""
+"""Test one-at-a-time scans, 15-minute cooldowns, daylight-saving schedules, and saved activity."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,timezone
 import json
@@ -20,7 +20,7 @@ def service(case,**kwargs):
     return JSONWorkerService(clock=lambda:NOW,execute=execute,load_settings=lambda:values,**kwargs)
 
 
-def test_manual_and_scheduled_share_persisted_hourly_gate(cycle_case):
+def test_manual_and_scheduled_share_persisted_cooldown_gate(cycle_case):
     worker=service(cycle_case)
     assert worker.request()['status'] == 'queued'
     assert worker.request()['status'] == 'busy'

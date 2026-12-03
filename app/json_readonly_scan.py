@@ -26,6 +26,14 @@ from app.stage_entries import is_housekeeping
 from app.media_libraries import configured_media_libraries, is_tv_library, library_stage_paths, media_key_for, split_media_key
 
 
+
+class UnsupportedStageEntry(RuntimeError):
+    """A stage folder holds a file, link or hidden entry. Carries the entry names for the report."""
+    def __init__(self,names):
+        super().__init__('Unsupported stage entry')
+        self.names = list(names)
+
+
 def _bool(values,key,default):
     value = values.get(key,default)
     if isinstance(value,str): value = value.strip().lower()
@@ -113,18 +121,24 @@ def _scan(*, state_file, settings, now=None, maximum_titles=100000,
             for name,media_type,_,_,_ in definitions],now=now,maximum_titles=maximum_titles)
         roots, stage_rows, ignored, seen_root, content_times, seen_titles = {}, {}, {}, set(), {}, set()
         def inventory(fd):
-            rows, excluded = {}, 0
+            rows, excluded, unsupported = {}, 0, []
             with scan_held_directory(fd) as entries:
                 for entry in entries:
                     remaining()
                     info = entry.stat(follow_symlinks=False)
                     if is_housekeeping(entry.name, info.st_mode):
                         excluded += 1; continue
-                    validate_title_folder(entry.name)
-                    if entry.name.startswith('.') or not stat.S_ISDIR(info.st_mode):
-                        raise RuntimeError('Unsupported stage entry')
+                    try:
+                        validate_title_folder(entry.name)
+                        bad = entry.name.startswith('.') or not stat.S_ISDIR(info.st_mode)
+                    except ValueError:
+                        if not unsupported: raise
+                        bad = True  # Keep listing the other unsupported entries once one is found.
+                    if bad:
+                        unsupported.append(entry.name); continue
                     if len(rows) >= maximum_titles: raise RuntimeError('Inventory limit exceeded')
                     rows[entry.name] = _identity(info)
+            if unsupported: raise UnsupportedStageEntry(unsupported)
             return rows, excluded
         observer('local_inventory')
         inventories, clock_proposals, inventory_issues, total = [], [], [], 0
@@ -188,7 +202,9 @@ def _scan(*, state_file, settings, now=None, maximum_titles=100000,
                         'Ambiguous title stage':'ambiguous_title_stage',
                         'Inventory limit exceeded':'inventory_limit_exceeded'}.get(
                         str(error),'stage_unavailable_or_changed')
-                    inventory_issues.append({'library':name,'stage':stage,'reason':reason})
+                    issue = {'library':name,'stage':stage,'reason':reason}
+                    if isinstance(error,UnsupportedStageEntry): issue['entries'] = error.names[:8]
+                    inventory_issues.append(issue)
             inventories.append(LibraryInventory(name,tuple(remote.items()),tuple(titles),complete,media_type))
         def verify_inventory():
             remaining()

@@ -8,6 +8,7 @@ checks before a move.
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from pathlib import PurePosixPath
 
 from app.jellyfin_signals import review_jellyfin_observation
@@ -16,6 +17,25 @@ PAGE_SIZE = 100
 FIELDS = ("played", "favorite", "disliked", "keep", "keep_all", "protected")
 DEFAULT_TAG_NAMES = {"keep": "keep", "disliked": "not-at-all",
                      "keep_all": "keep-all-seasons", "protected": "keep-forever"}
+
+
+# Messages raised below are fixed text. Only these may appear in diagnostics, never raw service output.
+KNOWN_FAILURES = frozenset({
+    "Users response missing or empty", "Invalid or duplicate users", "Pagination metadata missing",
+    "Jellyfin page offset mismatch", "Jellyfin result count changed during pagination",
+    "Incomplete Jellyfin page", "Invalid Jellyfin item", "Missing or inconsistent Jellyfin item fields",
+    "Unexpected Jellyfin media type"})
+
+
+def safe_failure(error):
+    """Describe a failure using only its type and a fixed, known message."""
+    name = type(error).__name__
+    message = str(error)
+    if isinstance(error, ValueError) and message in KNOWN_FAILURES:
+        return f"{name}: {message}"
+    if name == "ScheduledTransportError" and re.fullmatch(r"[a-z_]{1,48}", message):
+        return f"{name}: {message}"
+    return name
 
 
 def validated_tag_names(tag_names=None):
@@ -47,6 +67,7 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
             or PurePosixPath(excluded_series_path).name != folder):
         raise ValueError('Exact staged series path required')
     blockers = []
+    failure = None
     matched = []
     near_match = False
     try:
@@ -124,6 +145,7 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
         # Block the action if the request fails or the response is invalid.
         blockers.append("jellyfin_collection_incomplete")
         blockers.append(type(exc).__name__)
+        failure = safe_failure(exc)
     if not matched:
         blockers.append("jellyfin_title_unmatched")
     if matched:
@@ -159,6 +181,7 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
     contract = review_jellyfin_observation(
         observation=observation, media_key=media_key, now=now)
     return {
+        **({"failure": failure} if failure else {}),
         "status": "blocked" if blockers or contract["blockers"] else "shape_valid_untrusted",
         "blockers": blockers + contract["blockers"],
         "signals": contract["signals"] if not blockers else None,

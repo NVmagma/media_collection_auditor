@@ -18,6 +18,7 @@ have `Cache-Control: no-store` and describe observations, not action authority.
 | `/api/v1/scan-history` | Filtered, paginated recent recorded scans |
 | `/api/v1/proposals` | Latest recorded proposal counts, separate from active work |
 | `/api/v1/backup-status` | Integrity of an explicitly selected JSON backup packet |
+| `/api/v1/bottlenecks` | Where saved lifecycle records are stuck, with gates, reason codes and throughput |
 
 Title lists contain whole-title lifecycle records. Individual staged TV seasons
 are currently available in the auditor dashboard rather than these lists.
@@ -38,5 +39,24 @@ Backup status requires all of `INTEGRATION_API_BACKUP_DIRECTORY`,
 `INTEGRATION_API_BACKUP_FINGERPRINT`. No request parameter can choose a file.
 The reader validates the receipt and both tracking/settings payload hashes. It
 returns no packet contents, private paths, credentials or restore permission.
+
+Bottlenecks combines saved tracking dates, the latest completed scan's recorded reason
+codes, and non-secret safety gates (dry run, deletion consent, action limits, unresolved
+operations). `funnel` counts records per library and stage and how many are past their
+waiting period; `findings` ranks plain-language causes. It reads saved data only and never
+contacts Jellyfin, Radarr, Sonarr or the media folders. Title names are omitted unless the
+request adds `titles=true` and `INTEGRATION_API_TITLE_DETAILS=true`; then `reason`, `library`
+and `stage` filter at most twenty titles. See [MCP server](mcp-server.md) to use these routes
+from an AI assistant. A title lookup (`titles=true`) returns only the matching rows and the scan
+they came from. Groups of kind `integration` mean a whole library's Jellyfin or Arr data could
+not be trusted, which holds back every title in it. Scans recorded before this reason list was
+extended still show `policy_review` until the next scan. `library_checks` lists, per library,
+whether the last scan's inventory, Jellyfin and Radarr/Sonarr checks completed, with a short fixed
+description of any failure (an error type plus a known message, never service output). When the local folder inventory is
+incomplete, `inventory_issues` names the stage and a fixed reason (`unsupported_stage_entry`,
+`ambiguous_title_stage`, `inventory_limit_exceeded` or `stage_unavailable_or_changed`); Jellyfin
+and Radarr/Sonarr are then not checked for that library. With `INTEGRATION_API_TITLE_DETAILS=true`
+the issue also lists up to eight offending entry names (the files, links or hidden folders found);
+otherwise the names are left out.
 
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).

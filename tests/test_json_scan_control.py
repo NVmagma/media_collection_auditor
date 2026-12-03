@@ -20,7 +20,7 @@ def initialized(store):
     return store
 
 
-def test_manual_and_scheduled_share_persistent_hourly_cooldown(initialized):
+def test_manual_and_scheduled_share_persistent_fifteen_minute_cooldown(initialized):
     original = json.loads(initialized.path.read_bytes())
     with scan_attempt(initialized, now=NOW, trigger='manual') as attempt:
         attempt.finish(result='completed')
@@ -29,10 +29,10 @@ def test_manual_and_scheduled_share_persistent_hourly_cooldown(initialized):
     for trigger in ('manual','scheduled'):
         with pytest.raises(ScanAdmissionBlocked) as caught:
             with scan_attempt(JsonTrackingStore(initialized.path),
-                    now=NOW+timedelta(minutes=59), trigger=trigger): pass
+                    now=NOW+timedelta(minutes=14), trigger=trigger): pass
         assert caught.value.reason == 'cooldown' and caught.value.retry_after_seconds == 60
     assert initialized.path.read_bytes() == before
-    with scan_attempt(initialized, now=NOW+timedelta(hours=1), trigger='scheduled') as attempt:
+    with scan_attempt(initialized, now=NOW+timedelta(minutes=15), trigger='scheduled') as attempt:
         attempt.finish(result='completed')
     result = json.loads(initialized.path.read_bytes())
     assert {k:v for k,v in result.items() if k != KEY} == {k:v for k,v in original.items() if k != KEY}
@@ -120,9 +120,9 @@ def test_initialization_is_explicit_and_cannot_reset_existing_claims(store):
         with scan_attempt(store, now=NOW, trigger='manual'): pass
     with store.session() as session:
         with pytest.raises(ValueError): initialize_control(session, previous_started_at='2026-01-01')
-        initialize_control(session, previous_started_at=NOW-timedelta(minutes=20))
+        initialize_control(session, previous_started_at=NOW-timedelta(minutes=5))
         with pytest.raises(ScanAdmissionBlocked): initialize_control(session, previous_started_at=NOW)
-        assert admission_status(session.state, now=NOW)['retry_after_seconds'] == 2400
+        assert admission_status(session.state, now=NOW)['retry_after_seconds'] == 600
 
 
 def test_clock_rollback_never_bypasses_cooldown(initialized):

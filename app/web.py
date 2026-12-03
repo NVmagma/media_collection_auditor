@@ -11,6 +11,7 @@ import zipfile
 from urllib.parse import quote
 from datetime import timedelta
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 from pathlib import Path
 from flask import Flask, render_template, request, Response, redirect, url_for, session, g, send_file
@@ -19,7 +20,7 @@ from app.unraid_setup import authenticate
 from app.stage_entries import is_housekeeping
 from app.media_libraries import configured_media_libraries, media_key_for, media_library_for, split_media_key
 from lifecycle_decisions import decide
-from dashboard_tracking_snapshot import lifecycle_clock, observation_datetime, summarize_dashboard_clocks, dashboard_overview, build_scan_view
+from dashboard_tracking_snapshot import read_json_dashboard_snapshot, lifecycle_clock, observation_datetime, summarize_dashboard_clocks, dashboard_overview, build_scan_view
 from connection_tests import check_connection, SERVICES
 from audit_history import read_history
 from manual_rescue import rescue_title
@@ -44,7 +45,8 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 def require_login():
     if read_only_service_enabled() and request.endpoint not in (
         'integration_summary','integration_audit_status','integration_titles','integration_readiness',
-        'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status','health'):
+        'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status',
+        'integration_bottlenecks','health'):
         return {'status':'read_only_service'},404
     if request.path.startswith('/api/v1/'):
         failure=authorize_summary(request.headers.get('Authorization'))
@@ -181,7 +183,7 @@ def _integration_readiness():
         'poster_lookup_enabled': setting('INTEGRATION_API_MEDIA', 'false').lower() == 'true',
         'coordinator_scope': 'unavailable' if read_only_service_enabled() else 'current_process',
         'routes': ['/api/v1/readiness', '/api/v1/summary', '/api/v1/audit-status',
-                   '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status'],
+                   '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status', '/api/v1/bottlenecks'],
         'libraries': _known_library_names(), 'title_limit': 10,
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
@@ -293,6 +295,41 @@ def integration_coverage():
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         return {**base, 'status':'unavailable', 'rows':None, 'complete':False,
                 'storage_authority':'unavailable', 'state_revision':None}, 503
+
+
+@app.get('/api/v1/bottlenecks')
+def integration_bottlenecks():
+    """Explain where saved lifecycle records are stuck. Read-only; never scans or acts."""
+    from app.bottleneck_report import build_report, valid_filter
+    allowed = {'titles', 'reason', 'library', 'stage'}
+    if any(key not in allowed or len(request.args.getlist(key)) != 1 for key in request.args):
+        return {'status': 'invalid_query'}, 400
+    titles = request.args.get('titles', 'false')
+    if titles not in ('true', 'false'):
+        return {'status': 'invalid_query'}, 400
+    include_titles = titles == 'true'
+    reason, library, stage = (request.args.get(key) for key in ('reason', 'library', 'stage'))
+    if include_titles and setting('INTEGRATION_API_TITLE_DETAILS', 'false').lower() != 'true':
+        return {'status': 'title_details_disabled'}, 404
+    if not include_titles and any(value is not None for value in (reason, library, stage)):
+        return {'status': 'invalid_query'}, 400
+    error = valid_filter(reason, library, stage, _known_library_names())
+    if error:
+        return {'status': error}, 400
+    try:
+        config = load_config()
+        settings = {**os.environ, **config}
+        zone = ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
+        now = datetime.now(zone).replace(tzinfo=None)
+        state = read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
+        run = None if read_only_service_enabled() else selected_run_snapshot(snapshot)
+        history = [row for row in read_history(100) if isinstance(row, dict)]
+        report = build_report(state=state, history=history, settings=settings, run=run, now=now,
+                              include_titles=include_titles, reason=reason, library=library, stage=stage)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
+                'media_actions_authorized': False}, 503
+    return report, 200
 
 
 @app.get("/api/v1/summary")
@@ -1162,7 +1199,7 @@ def run_now():
         if result['status']=='settings_changed':
             return {'ok':False,'message':'Settings changed during this request. Review them and request a fresh scan.'},409
         if result['status']=='cooldown':
-            return {'ok':False,'message':'Live scans must start at least 60 minutes apart.',
+            return {'ok':False,'message':'Live scans must start at least 15 minutes apart.',
                 'next_allowed_at':result['next_allowed_at']},429,{'Retry-After':str(result['retry_after_seconds'])}
         return {'ok':False,'message':'A scan is active or the retained operation needs review.'},409
     return {'ok':False,'message':'Serialized worker configuration is required.'},409
