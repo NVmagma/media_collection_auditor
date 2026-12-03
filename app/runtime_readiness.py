@@ -9,6 +9,6 @@ def health_contract(summary, audit, counts):
             or audit.get('execution_mode')!='scheduled_live_moves' or audit.get('execution_blocked') is not False
             or audit.get('running') is not False or audit.get('queued') is not False or not audit.get('next_run')
             or audit.get('maximum_actions')!=10 or audit.get('per_library_action_limit')!=5
-            or audit.get('minimum_live_scan_interval_seconds')!=3600
+            or audit.get('minimum_live_scan_interval_seconds')!=900
             or audit.get('permanent_deletion_authorized') is not False):
         raise RuntimeError('JSON readiness or initial tracking parity unavailable')

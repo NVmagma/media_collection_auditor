@@ -128,7 +128,7 @@ def gates(settings, run, state):
         'max_actions_per_run': _int(settings, 'MAX_ACTIONS_PER_RUN', '2'),
         'per_library_action_limit': PER_LIBRARY_ACTION_LIMIT,
         'per_library_deletion_limit': PER_LIBRARY_DELETION_LIMIT,
-        'minimum_live_scan_interval_seconds': 3600,
+        'minimum_live_scan_interval_seconds': 900,
         'unresolved_operation': pending,
         'scheduler': {key: run.get(key) for key in (
             'running', 'queued', 'execution_blocked', 'next_run', 'last_started', 'last_finished',

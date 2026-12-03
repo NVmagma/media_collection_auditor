@@ -62,7 +62,7 @@ its lifecycle stage, but all metadata bytes remain in quarantine. The JSON recei
 retains the original title, stage, identity and tracking dates. Only that title's
 active lifecycle clocks are removed after the move is verified. Unknown tracking
 fields and other titles' dates are preserved. Metadata moves share the existing
-five actions per library / ten overall cap, the one-hour cooldown and the single
+five actions per library / ten overall cap, the 15-minute cooldown and the single
 worker lock. They send no Arr writes or imports.
 
 Activity/History distinguishes metadata quarantines from media moves and deletions.

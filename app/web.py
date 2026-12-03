@@ -1199,7 +1199,7 @@ def run_now():
         if result['status']=='settings_changed':
             return {'ok':False,'message':'Settings changed during this request. Review them and request a fresh scan.'},409
         if result['status']=='cooldown':
-            return {'ok':False,'message':'Live scans must start at least 60 minutes apart.',
+            return {'ok':False,'message':'Live scans must start at least 15 minutes apart.',
                 'next_allowed_at':result['next_allowed_at']},429,{'Retry-After':str(result['retry_after_seconds'])}
         return {'ok':False,'message':'A scan is active or the retained operation needs review.'},409
     return {'ok':False,'message':'Serialized worker configuration is required.'},409

@@ -11,7 +11,7 @@ See [installation](installation.md) for the current runtime image and mounts.
 
 Daily scans use `DAILY_RUN_TIME` and `DAILY_RUN_TIMEZONE`, falling back to `TZ`.
 The default daily time is 02:00. Set an explicit time zone to avoid surprises.
-Manual live scans require confirmation, share a one-hour cooldown with scheduled
+Manual live scans require confirmation, share a 15-minute cooldown with scheduled
 live scans, and cannot overlap. Applying settings does not start a scan.
 `RUN_INTERVAL_HOURS` is a legacy setting and does not control this worker's daily
 schedule.

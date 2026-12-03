@@ -12,7 +12,7 @@ from app.scan_progress import observe,emit
 from zoneinfo import ZoneInfo
 
 from app.json_readonly_scan import _bool
-from app.json_scan_control import admission_status
+from app.json_scan_control import admission_status, INTERVAL_SECONDS
 from app.json_tracking_store import JsonTrackingStore
 from app.json_worker_cycle import run_cycle,validate_policy
 from app.failure_diagnostics import failure_details,clean_failure_details
@@ -132,7 +132,7 @@ class JSONWorkerService:
                 values={}
                 self.execution_blocked=True
             return dict(status='advisory_only',execution_mode='scheduled_preview' if dry else 'scheduled_live_moves',
-                maximum_actions=limit,per_library_action_limit=5,minimum_live_scan_interval_seconds=3600,
+                maximum_actions=limit,per_library_action_limit=5,minimum_live_scan_interval_seconds=INTERVAL_SECONDS,
                 permanent_deletion_authorized=not dry and values.get('ALLOW_PERMANENT_DELETE')=='true',
                 per_library_deletion_limit=1, deletions_completed=latest.get('deletions_completed'),running=self.running,queued=self.queued,rescuing=False,
                 next_run=self.next_run.isoformat() if self.next_run else None,

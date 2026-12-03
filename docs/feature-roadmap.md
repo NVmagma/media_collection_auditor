@@ -6,7 +6,7 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 ## Released
 
 - Persistent JSON state, preserved clocks/extensions, serialized scans, and recovery journals.
-- Daily schedules, manual live scans, preview mode, one-hour cooldown, and five actions per library.
+- Daily schedules, manual live scans, preview mode, 15-minute cooldown, and five actions per library.
 - Fresh Jellyfin protection and exact Radarr/Sonarr path checks before media actions.
 - Left navigation, table/poster views, title details, progress, persistent History,
   and searchable complete scan results.
