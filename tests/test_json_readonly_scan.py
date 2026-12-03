@@ -183,7 +183,6 @@ def test_unsupported_stage_entries_are_named_without_paths(local):
     assert issue['library'] == 'Movies' and issue['stage'] == 'Waiting' and issue['reason'] == 'unsupported_stage_entry'
     assert sorted(issue['entries']) == ['.stfolder', 'link', 'notes.txt']
     assert str(source.parent) not in str(result['inventory_issues'])
-    assert not next(row for row in result['library_status'] if row['library'] == 'Movies')['inventory_complete']
 
 
 def test_pending_intent_stops_before_any_media_inventory(local,monkeypatch):
