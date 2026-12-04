@@ -129,3 +129,7 @@ The trade-off: a skipped user's earlier favorite or watched mark for that title 
 considered, because the auditor cannot read it. Users who can see the title are always
 counted. The option is off by default and applies to scans and to the final check before a
 move or deletion.
+
+## Forgetting a tracking record with no folder
+
+The Review screen's Collection health list shows "tracking record has no matching folder" for titles whose folder was deleted or renamed outside the auditor. Administrators get a **Forget this record** button on those rows. It removes only that stage's saved record. It never touches media, Radarr, Sonarr or Jellyfin, and it refuses (changing nothing) when Dry Run is on, an operation is pending, a lifecycle directory cannot be read, the record is gone, or a folder with that name (case-insensitive) exists in any stage directory. `.mk3d` files now count as video, so folders holding them are no longer reported as having no video.
