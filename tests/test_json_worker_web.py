@@ -106,3 +106,22 @@ def test_orphan_cleanup_has_separate_acknowledgement_and_never_enables_permanent
     assert saved[CONSENT_KEY]==CONSENT_VERSION and saved['ALLOW_PERMANENT_DELETE']=='false'
     assert saved['unknown_extension']=={'retain':True}
     assert case[0].path.read_bytes()==before and not worker.queued
+
+
+def test_action_token_must_differ_from_the_read_token_and_disable_revokes_both(page,monkeypatch):
+    client,_,case=page; values=case[1]; headers={'Origin':'http://localhost'}
+    monkeypatch.setattr(web,'load_config',lambda:values)
+    monkeypatch.setattr(json_worker_service,'read_saved_settings',lambda:{})
+    save=Mock(); monkeypatch.setattr(web,'save_config',save)
+    form={key:values.get(key,web.DEFAULTS.get(key,'')) for key in web.KEYS}
+    form.update(settings_action='apply',INTEGRATION_API_TOKEN='x'*40,ACTION_API_TOKEN='x'*40)
+    response=client.post('/settings',data=form,headers=headers)
+    assert response.status_code == 200 and 'must differ' in response.text
+    save.assert_not_called()
+    form['ACTION_API_TOKEN']='y'*40
+    assert client.post('/settings',data=form,headers=headers).status_code == 302
+    assert save.call_args.args[0]['ACTION_API_TOKEN']=='y'*40
+    save.reset_mock(); form['disable_integration_api']='yes'
+    assert client.post('/settings',data=form,headers=headers).status_code == 302
+    saved=save.call_args.args[0]
+    assert saved['INTEGRATION_API_TOKEN']=='' and saved['ACTION_API_TOKEN']==''

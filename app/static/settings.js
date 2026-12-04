@@ -128,3 +128,13 @@ document.getElementById('generate-api-token')?.addEventListener('click', () => {
 document.getElementById('reveal-api-token')?.addEventListener('click', () => {
   apiTokenField.type = apiTokenField.type === 'password' ? 'text' : 'password';
 });
+
+const actionTokenField = document.getElementById('field-ACTION_API_TOKEN');
+document.getElementById('generate-action-token')?.addEventListener('click', () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  actionTokenField.value = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('');
+  actionTokenField.dispatchEvent(new Event('input', {bubbles:true}));
+});
+document.getElementById('reveal-action-token')?.addEventListener('click', () => {
+  actionTokenField.type = actionTokenField.type === 'password' ? 'text' : 'password';
+});

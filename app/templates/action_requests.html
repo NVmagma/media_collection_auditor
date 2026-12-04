@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Action requests · Media Collection Auditor</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="app-shell logs-app scan-results-app">
+{% set sidebar_page = 'actions' %}{% include '_sidebar.html' %}
+<div class="app-content"><header class="settings-header"><div><h1>Action requests</h1><p>Requests an assistant made with the action token. Nothing here runs until you approve it.</p></div></header>
+<main id="main-content"><section class="panel">
+{% if notice %}<p class="notice" role="status">{{ notice }}{% if result %} {{ result }}{% endif %}</p>{% endif %}{% if error %}<p class="notice warning" role="alert">{{ error }}</p>{% endif %}
+<h2>Waiting for approval</h2>
+{% if pending %}<div class="table-wrap"><table><thead><tr><th>Request</th><th>What approving does</th><th>Made</th><th>Decision</th></tr></thead><tbody>
+{% for row in pending %}<tr>
+<td>{{ kinds.get(row.kind, row.kind) }}{% if row.kind == 'forget_record' %}<br><strong>{{ row.params.title }}</strong><br>{{ row.params.library }} · {{ row.params.stage }}{% endif %}{% if row.note %}<br><span class="muted">Assistant's note (not verified): {{ row.note }}</span>{% endif %}</td>
+<td>{% if row.kind == 'scan' %}Starts a <strong>live scan</strong>. It can move titles between stages and, if deletion is enabled, delete whole titles within the action limits. The same admission checks and 15-minute cooldown as the Run now button apply.{% elif row.kind == 'forget_record' %}Removes only this saved lifecycle record, and only if no folder with this name exists anywhere. No media, Arr or Jellyfin data is touched. The title starts a new clock if it returns.{% endif %}</td>
+<td>{{ row.created_at[:16]|replace('T', ' ') }} UTC<br><span class="muted">Expires {{ row.expires_at[:16]|replace('T', ' ') }} UTC</span></td>
+<td><form method="post" action="{{ url_for('action_requests.decide', request_id=row.id) }}" class="history-controls"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="decision" value="approve" type="submit">Approve</button><button name="decision" value="deny" type="submit">Deny</button></form></td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="empty">No requests are waiting.</p>{% endif %}
+<h2>Recent requests</h2>
+{% if recent %}<div class="table-wrap"><table><thead><tr><th>Request</th><th>Status</th><th>Result</th><th>Made</th></tr></thead><tbody>
+{% for row in recent %}<tr><td>{{ kinds.get(row.kind, row.kind) }}{% if row.kind == 'forget_record' %}<br>{{ row.params.title }} ({{ row.params.library }}, {{ row.params.stage }}){% endif %}</td><td>{{ row.status|capitalize }}{% if row.tier == 'direct' %}<br><span class="muted">Ran without approval (Dry Run)</span>{% endif %}</td><td>{{ results.get(row.result.code, row.result.code) if row.result else '' }}</td><td>{{ row.created_at[:16]|replace('T', ' ') }} UTC</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="empty">No requests yet.</p>{% endif %}
+<p class="muted">Every request and decision is also appended to the action audit log in the Auditor Logs mount. Pending requests expire after 12 hours. Revoke the assistant's access by clearing the Action API token in Settings → Integrations.</p>
+</section></main></div></body></html>

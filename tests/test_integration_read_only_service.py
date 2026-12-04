@@ -61,6 +61,16 @@ def test_browser_action_and_extra_read_routes_are_disabled(service, route, metho
     assert client.open(route, method=method, headers=AUTH).status_code == 404
 
 
+@pytest.mark.parametrize('route,method', [('/api/v1/actions/requests', 'GET'), ('/api/v1/actions/scan', 'POST'),
+    ('/api/v1/actions/forget-record', 'POST'), ('/action-requests', 'GET')])
+def test_action_routes_are_disabled_in_the_read_only_service(service, monkeypatch, route, method):
+    client, _ = service
+    action_token = 'disposable_action_token_abcdefghij0123456789'
+    monkeypatch.setenv('ACTION_API_TOKEN', action_token)
+    for headers in (AUTH, {'Authorization': 'Bearer ' + action_token}):
+        assert client.open(route, method=method, headers=headers).status_code == 404
+
+
 @pytest.mark.parametrize('value,expected', [('true', True), ('TRUE', True), ('false', False)])
 def test_service_mode_explicit_values(monkeypatch, value, expected):
     monkeypatch.setenv('READ_ONLY_API_SERVICE', value)

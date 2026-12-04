@@ -78,4 +78,26 @@ adds `include_titles=true`, title details are enabled, and `page_size` is at mos
 can carry up to one hundred rows). Without the option `title_details` stays `null`.
 `/api/v1/proposals` never lists titles.
 
+## Action requests
+
+A second, separate credential, `ACTION_API_TOKEN` (Settings → Integrations), lets an assistant create
+requests. It must differ from the read-only token; if they are equal the action routes stay disabled.
+The action token cannot read any `/api/v1` route above, and the read-only token cannot create requests.
+These routes are not available in `READ_ONLY_API_SERVICE` mode, and neither token can approve a request.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/v1/actions/scan` | Body `{"note"?}`. In Dry Run the preview starts at once; while live it creates a pending request (202). |
+| `POST /api/v1/actions/forget-record` | Body `{"library","title","stage","note"?}`. Always pending (202). Refused with 409 in Dry Run or when no such record is saved. |
+| `GET /api/v1/actions/requests[?status=]` | Up to twenty recent requests. |
+| `GET /api/v1/actions/requests/<id>` | One request's status and result code. |
+
+Bodies are JSON objects of at most 4 KiB with no unknown keys. A request is stored before anything runs.
+Statuses are `pending`, `executing`, `executed`, `refused`, `denied`, `expired` and `unknown` (an execution
+that never recorded its outcome; review the dashboard before retrying). An identical pending request is
+returned instead of duplicated. Refusals carry a stable `code` (for example `dry_run`, `record_not_found`,
+`invalid_params`, `rate_limited`, `too_many_pending`). Administrators decide pending requests under
+**Action requests** in the dashboard with their normal session; approval re-runs the same guards as the
+dashboard buttons. `note` is shown to the approver as unverified plain text and is not kept in the audit log.
+
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).
