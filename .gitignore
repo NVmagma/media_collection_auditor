@@ -22,4 +22,4 @@ __pycache__/
 /dockerfile
 
 # Local agent session handoff note; never push to the repo.
-SESSION_NOTES.md
+memory/
