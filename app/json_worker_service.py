@@ -100,6 +100,10 @@ class JSONWorkerService:
     def gate(self,values):
         validate_policy(values)
         if _bool(values,'DRY_RUN','true'): return {'status':'ready','retry_after_seconds':0,'next_allowed_at':None}
+        from app.protected_titles import ProtectionUnavailable, protected_pairs
+        try: protected_pairs()
+        except ProtectionUnavailable:  # A live scan must not guess at protection.
+            return {'status':'review_required','retry_after_seconds':0,'next_allowed_at':None}
         with JsonTrackingStore(values.get('STATE_FILE','/app/logs/auditor_state.json')).session() as session:
             return admission_status(session.state,now=self.clock())
 

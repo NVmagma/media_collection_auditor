@@ -12,6 +12,7 @@ import math
 from app.json_lifecycle_plan import LibraryObservation, TitleObservation, plan_scan
 from app.arr_catalog import ArrCatalogGET, catalog_paths_by_folder
 from app.jellyfin_collection import collect_title_observation, safe_failure, validated_tag_names
+from app.protected_titles import protected_pairs
 from app.jellyfin_scan_cache import _ScanCatalog
 from app.filesystem_paths import _canonical
 from app.jellyfin_transport import ScheduledJellyfinGET
@@ -176,7 +177,8 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
         maximum_titles=maximum_titles,favorites_trigger_keep=favorites == 'true',
         per_library_action_limit=per_library_limit,
         deletion_enabled=settings.get('ALLOW_PERMANENT_DELETE','false') == 'true' and
-            settings.get('REMOVAL_DELETION_CONSENT') == 'arr-removal-v1')
+            settings.get('REMOVAL_DELETION_CONSENT') == 'arr-removal-v1',
+        protected_titles=protected_pairs())  # An unreadable protection list stops the scan rather than being ignored.
     return {**result,'library_status':tuple(collection_status),
         'inventory_independently_verified':False,'freshness_verified':False,
         'season_titles':tuple(sorted(season_titles, key=lambda title: (title.casefold(), title)))}

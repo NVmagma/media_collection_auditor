@@ -15,8 +15,11 @@ NEXT_STAGE = {'Waiting': 'Holding', 'Holding': 'Removal', 'Removal': 'Deletion e
 PROTECTION_REASONS = {'protected', 'keep_tag', 'favorite', 'deletion_protected'}
 
 
-def find_titles(*, state, history, settings, now, title=None, query=None, library=None, stage=None):
-    """Return tracked titles matching an exact folder name or a case-insensitive substring."""
+def find_titles(*, state, history, settings, now, title=None, query=None, library=None, stage=None, protected=None):
+    """Return tracked titles matching an exact folder name or a case-insensitive substring.
+
+    protected is the set of (library, folder) pairs on the local protection list, or None if it could not be read.
+    """
     if (title is None) == (query is None):
         raise ValueError('Give exactly one of title or query')
     libraries = {lib.name: lib for lib in configured_media_libraries(settings, allow_none=True)}
@@ -46,19 +49,20 @@ def find_titles(*, state, history, settings, now, title=None, query=None, librar
         if stage is not None and current != stage:
             continue
         items.append(_entry(name, folder, current, by_stage, libraries[name], settings, now,
-                            decisions.get((name, folder)), latest['attempt']))
+                            decisions.get((name, folder)), latest['attempt'],
+                            None if protected is None else (name, folder) in protected))
     return {'status': 'advisory_only', 'read_only': True, 'media_actions_authorized': False,
             'freshness_verified': False, 'basis': 'saved_tracking_and_latest_recorded_scan',
             'total_matching': len(items), 'limit': LIMIT, 'truncated': len(items) > LIMIT,
             'items': items[:LIMIT]}
 
 
-def _entry(library, folder, current, by_stage, lib, settings, now, decision, attempt):
+def _entry(library, folder, current, by_stage, lib, settings, now, decision, attempt, protected_locally):
     wait_days = _thresholds(settings, lib)[current]
     age = _age_days(by_stage[current], now)
     remaining = None if wait_days is None or age is None else max(0, wait_days - age)
     return {
-        'library': library, 'title': folder, 'stage': current,
+        'library': library, 'title': folder, 'stage': current, 'protected_locally': protected_locally,
         'tracked_in': {name: {'since': by_stage[name], 'age_days': _age_days(by_stage[name], now)}
                        for name in PRECEDENCE if name in by_stage},
         'next_step': {'to': NEXT_STAGE[current], 'after_days': wait_days, 'days_remaining': remaining,

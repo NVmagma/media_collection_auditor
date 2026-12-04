@@ -55,7 +55,7 @@ class TitleDecision:
     outcome: str
 
 
-def plan_scan(*, snapshot, libraries, now, favorites_trigger_keep=True, maximum_titles=100000, per_library_action_limit=1, deletion_enabled=False):
+def plan_scan(*, snapshot, libraries, now, favorites_trigger_keep=True, maximum_titles=100000, per_library_action_limit=1, deletion_enabled=False, protected_titles=frozenset()):
     if (not isinstance(now, datetime) or now.tzinfo is not None
             or type(favorites_trigger_keep) is not bool or type(maximum_titles) is not int
             or not 1 <= maximum_titles <= 100000 or type(per_library_action_limit) is not int
@@ -122,7 +122,7 @@ def plan_scan(*, snapshot, libraries, now, favorites_trigger_keep=True, maximum_
             if is_tv_library(library.library, library.media_type) and title.media_key in staged_shows:
                 reason = 'staged_tv_seasons'
             elif title.blocker == 'no_video':
-                if title.stage=='Keep': reason='orphan_keep_preserved'
+                if title.stage=='Keep' or (library.library, media_folder_for(library.library, title.media_key, library.media_type)) in protected_titles: reason='orphan_keep_preserved'
                 elif not library.arr_complete: reason='orphan_arr_unverified'
                 elif title.arr_status!='missing_record': reason='no_video_arr_managed'
                 elif not library.jellyfin_complete or not title.jellyfin_absent: reason='orphan_jellyfin_unverified'

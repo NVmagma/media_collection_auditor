@@ -59,6 +59,7 @@ It can run on a laptop or any other device that can reach the auditor over HTTP(
 | `get_title` | One tracked title by exact folder name: stage, dates, days to next step, latest decision |
 | `search_titles` | Up to 20 tracked titles whose folder name contains the text |
 | `get_summary` / `get_readiness` | Tracking counts; enabled routes |
+| `list_protected_titles` | Titles on the auditor's protection list (needs title details) |
 
 The request tools in the next section appear only when an action token is configured.
 
@@ -76,12 +77,35 @@ approve them.
 | Tool | What it does |
 | --- | --- |
 | `request_scan` | While Dry Run is on, starts a preview at once. While live, only creates a request for an administrator to approve; approving queues a live scan with the usual 15-minute cooldown and action limits. |
+| `protect_title` | Adds one tracked title to the auditor's own protection list. Runs at once, with no approval, because it only prevents removal (see [Protected titles](#protected-titles)). |
 | `request_forget_record` | Asks to forget one saved lifecycle record whose title folder no longer exists anywhere (the Forget record action). Always waits for approval. Refused up front in Dry Run or if no such record is saved. |
 | `get_action_request` / `list_action_requests` | Show whether a request is pending, executed, refused, denied or expired. |
+
+## Protected titles
+
+The auditor keeps its own protection list in `protected_titles.json` in the Auditor Logs mount. A listed title
+is treated exactly like one carrying the Jellyfin keep-forever tag:
+
+- **Waiting or Holding:** it is selected for Keep at the next live scan (the usual guarded move, including the
+  fresh protection re-check and Arr verification).
+- **Removal:** deletion is blocked. The title stays in Removal until you move it yourself, exactly as with the
+  keep-forever tag today; protecting it does not rescue it.
+- **TV:** season retention never prunes its seasons.
+- **No video file:** a protected folder that has no video is preserved, not quarantined as orphan metadata.
+
+Nothing is written to Jellyfin, Radarr or Sonarr, and the Jellyfin tag settings are unchanged. Because protecting
+only makes the lifecycle more cautious, `protect_title` runs immediately. Removing protection is the opposite
+direction, so it is not available to any token: an administrator does it under **Action requests → Protected
+titles** (admin session, CSRF, same-origin check), and the removal is written to the audit log.
+
+If the list exists but cannot be read or parsed, the auditor fails closed: live scans are refused with
+"review required", a scan that is already running stops, and `protect_title` refuses rather than overwrite the
+file. A missing file simply means nothing is protected. Only titles with a saved tracking record can be added
+(any stage, any library), and the list holds at most 2000.
 
 Approving a request runs the same guarded code as the dashboard button, so its checks still apply: a
 live scan is refused if Dry Run was changed after the request, and Forget record is refused if the folder
 reappeared or an operation is pending. Pending requests expire after 12 hours, at most ten can wait at
 once and at most 30 can be made per hour. Every request and decision is appended to
 `action_audit.jsonl` in the Auditor Logs mount (kind, parameters, who acted and a result code; never
-tokens or notes). To revoke an assistant's access, clear the Action API token or tick **Disable API**.
+tokens or notes). To revoke an assistant's access, clear the Action API token or tick **Disable API**; protections it added remain until an administrator removes them.

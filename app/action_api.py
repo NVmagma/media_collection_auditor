@@ -12,7 +12,6 @@ from app import action_requests as store
 from app.action_requests import ActionRefused
 
 MAX_BODY = 4096
-ROUTES = {'scan': 'scan', 'forget-record': 'forget_record'}
 HTTP = {'invalid_params': 400, 'unknown_kind': 400, 'rate_limited': 429, 'too_many_pending': 429,
         'store_unavailable': 503, 'worker_unavailable': 409, 'settings_unavailable': 503,
         'state_unavailable': 503}
@@ -62,6 +61,10 @@ def create_blueprint(*, read_state):
     @bp.post('/api/v1/actions/scan')
     def scan():
         return submit('scan')
+
+    @bp.post('/api/v1/actions/protect-title')
+    def protect_title():
+        return submit('protect_title')
 
     @bp.post('/api/v1/actions/forget-record')
     def forget_record():
