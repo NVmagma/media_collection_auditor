@@ -19,6 +19,8 @@ have `Cache-Control: no-store` and describe observations, not action authority.
 | `/api/v1/proposals` | Latest recorded proposal counts, separate from active work |
 | `/api/v1/backup-status` | Integrity of an explicitly selected JSON backup packet |
 | `/api/v1/bottlenecks` | Where saved lifecycle records are stuck, with gates, reason codes and throughput |
+| `/api/v1/titles/lookup` | One tracked title by exact folder name: stage, saved dates, time to next step, latest recorded decision |
+| `/api/v1/titles/search` | Up to twenty tracked titles whose folder name contains the text |
 
 Title lists contain whole-title lifecycle records. Individual staged TV seasons
 are currently available in the auditor dashboard rather than these lists.
@@ -58,5 +60,22 @@ incomplete, `inventory_issues` names the stage and a fixed reason (`unsupported_
 and Radarr/Sonarr are then not checked for that library. With `INTEGRATION_API_TITLE_DETAILS=true`
 the issue also lists up to eight offending entry names (the files, links or hidden folders found);
 otherwise the names are left out.
+
+Title lookup and search read saved tracking and the latest recorded scan only. Both need
+`INTEGRATION_API_TITLE_DETAILS=true` and return 404 otherwise. `lookup` takes `title` (exact
+folder name, required) and `search` takes `q` (case-insensitive substring, at most 100
+characters, required); both accept `library` and `stage` (`Waiting`, `Holding`, `Keep`,
+`Removal`). A title saved in several stages is reported at its furthest stage (Removal, then
+Holding, Keep, Waiting) with every saved clock under `tracked_in`, because the Waiting date is
+not cleared when a title moves on. `next_step` gives the configured wait for that stage, the days
+remaining and whether it is past due; it never authorizes a transition and ignores protection
+and the other safety checks. `latest_decision` is the title's row from the newest completed
+scan, with its reason code, and `protection_signal` is set when that reason is a Jellyfin
+protection. A title missing from the newest scan's recorded rows has no `latest_decision`.
+
+`/api/v1/scan-history` returns each scan's per-title results as `title_details` when the request
+adds `include_titles=true`, title details are enabled, and `page_size` is at most five (each scan
+can carry up to one hundred rows). Without the option `title_details` stays `null`.
+`/api/v1/proposals` never lists titles.
 
 For a disposable HTTP check, see [integration fixture labs](integration-widget-lab.md).

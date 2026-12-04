@@ -46,7 +46,7 @@ def require_login():
     if read_only_service_enabled() and request.endpoint not in (
         'integration_summary','integration_audit_status','integration_titles','integration_readiness',
         'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status',
-        'integration_bottlenecks','health'):
+        'integration_bottlenecks','integration_title_lookup','integration_title_search','health'):
         return {'status':'read_only_service'},404
     if request.path.startswith('/api/v1/'):
         failure=authorize_summary(request.headers.get('Authorization'))
@@ -183,7 +183,8 @@ def _integration_readiness():
         'poster_lookup_enabled': setting('INTEGRATION_API_MEDIA', 'false').lower() == 'true',
         'coordinator_scope': 'unavailable' if read_only_service_enabled() else 'current_process',
         'routes': ['/api/v1/readiness', '/api/v1/summary', '/api/v1/audit-status',
-                   '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status', '/api/v1/bottlenecks'],
+                   '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status', '/api/v1/bottlenecks',
+                   '/api/v1/titles/lookup', '/api/v1/titles/search'],
         'libraries': _known_library_names(), 'title_limit': 10,
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
@@ -212,9 +213,13 @@ def integration_backup_status():
     return report, 200 if report['packet_verified'] else 503
 
 
-def _scan_api_report():
+def _scan_api_report(*, title_details=False):
     capture = None if read_only_service_enabled() else selected_scan_capture()
-    return project_scan_capture(capture)
+    return project_scan_capture(capture, title_details=title_details)
+
+
+def _title_details_enabled():
+    return setting('INTEGRATION_API_TITLE_DETAILS', 'false').lower() == 'true'
 
 
 @app.get('/api/v1/scan-history')
@@ -228,7 +233,16 @@ def integration_scan_history():
     outcome = request.args.get('outcome', 'all')
     if outcome not in ('all','completed','review','unknown') or len(request.args.getlist('outcome')) > 1:
         return {'status':'invalid_outcome'}, 400
-    report = _scan_api_report()
+    include_titles = request.args.get('include_titles', 'false')
+    if include_titles not in ('true', 'false') or len(request.args.getlist('include_titles')) > 1:
+        return {'status':'invalid_query'}, 400
+    include_titles = include_titles == 'true'
+    if include_titles:
+        if not _title_details_enabled():
+            return {'status':'title_details_disabled'}, 404
+        if values['page_size'] > 5:  # Each scan can carry up to 100 title rows.
+            return {'status':'invalid_pagination'}, 400
+    report = _scan_api_report(title_details=include_titles)
     rows = report.pop('rows')
     base = {**report, **values, 'outcome':outcome, 'pagination_scope':'current_capture',
             'retained_limit':100}
@@ -297,6 +311,25 @@ def integration_coverage():
                 'storage_authority':'unavailable', 'state_revision':None}, 503
 
 
+def _saved_observations():
+    """Settings, local time, saved tracking, run state and scan history for read-only reports."""
+    config = load_config()
+    # load_config drops keys the Settings page does not list, but the worker reads the saved consent from the file.
+    try:
+        from app.json_worker_service import read_saved_settings
+        consent = read_saved_settings().get('REMOVAL_DELETION_CONSENT')
+    except ValueError:
+        consent = None
+    settings = {**os.environ, **config}
+    if consent: settings['REMOVAL_DELETION_CONSENT'] = consent
+    zone = ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
+    now = datetime.now(zone).replace(tzinfo=None)
+    state = read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
+    run = None if read_only_service_enabled() else selected_run_snapshot(snapshot)
+    history = [row for row in read_history(100) if isinstance(row, dict)]
+    return settings, now, state, run, history
+
+
 @app.get('/api/v1/bottlenecks')
 def integration_bottlenecks():
     """Explain where saved lifecycle records are stuck. Read-only; never scans or acts."""
@@ -317,26 +350,53 @@ def integration_bottlenecks():
     if error:
         return {'status': error}, 400
     try:
-        config = load_config()
-        # load_config drops keys the Settings page does not list, but the worker reads the saved consent from the file.
-        try:
-            from app.json_worker_service import read_saved_settings
-            consent = read_saved_settings().get('REMOVAL_DELETION_CONSENT')
-        except ValueError:
-            consent = None
-        settings = {**os.environ, **config}
-        if consent: settings['REMOVAL_DELETION_CONSENT'] = consent
-        zone = ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
-        now = datetime.now(zone).replace(tzinfo=None)
-        state = read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
-        run = None if read_only_service_enabled() else selected_run_snapshot(snapshot)
-        history = [row for row in read_history(100) if isinstance(row, dict)]
+        settings, now, state, run, history = _saved_observations()
         report = build_report(state=state, history=history, settings=settings, run=run, now=now,
                               include_titles=include_titles, reason=reason, library=library, stage=stage)
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
                 'media_actions_authorized': False}, 503
     return report, 200
+
+
+def _title_lookup_response(*, exact):
+    """Shared handler for single-title lookup and name search. Read-only; never scans or acts."""
+    from app.bottleneck_report import valid_filter
+    from app.title_lookup import find_titles
+    key = 'title' if exact else 'q'
+    allowed = {key, 'library', 'stage'}
+    if any(name not in allowed or len(request.args.getlist(name)) != 1 for name in request.args):
+        return {'status': 'invalid_query'}, 400
+    if not _title_details_enabled():
+        return {'status': 'title_details_disabled'}, 404
+    value = request.args.get(key)
+    if (not value or not value.strip() or len(value) > (255 if exact else 100)
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        return {'status': 'invalid_query'}, 400
+    library, stage = request.args.get('library'), request.args.get('stage')
+    error = valid_filter(None, library, stage, _known_library_names())
+    if error:
+        return {'status': error}, 400
+    try:
+        settings, now, state, _run, history = _saved_observations()
+        report = find_titles(state=state, history=history, settings=settings, now=now,
+                             **{('title' if exact else 'query'): value}, library=library, stage=stage)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
+                'media_actions_authorized': False}, 503
+    return {'schema_version': 1, **report}, 200
+
+
+@app.get('/api/v1/titles/lookup')
+def integration_title_lookup():
+    """One tracked title by exact folder name: stage, saved dates, time to next step, latest decision."""
+    return _title_lookup_response(exact=True)
+
+
+@app.get('/api/v1/titles/search')
+def integration_title_search():
+    """Tracked titles whose folder name contains the text, across stages and libraries."""
+    return _title_lookup_response(exact=False)
 
 
 @app.get("/api/v1/summary")

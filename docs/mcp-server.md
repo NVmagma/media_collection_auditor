@@ -11,7 +11,8 @@ run on a laptop or any other device that can reach the auditor over HTTP(S).
   and the integration token cannot do those things even if one were added.
 - The token is sent only in an `Authorization` header to `AUDITOR_URL`. Redirects are not
   followed, so the token is never forwarded elsewhere.
-- Title names appear only if you enable `INTEGRATION_API_TITLE_DETAILS`.
+- Title names appear only if you enable `INTEGRATION_API_TITLE_DETAILS`. `get_title`, `search_titles`,
+  `list_blocked_titles` and `get_scan_history` with `include_titles` return an error until you do.
 
 ## Setup
 
@@ -49,7 +50,9 @@ run on a laptop or any other device that can reach the auditor over HTTP(S).
 | `get_bottlenecks` | Start here: stage funnel, gates, reason-code groups, throughput, ranked findings |
 | `list_blocked_titles` | Up to 20 titles filtered by `reason`, `library`, `stage` |
 | `get_audit_status` | Scheduler running/queued/next run |
-| `get_scan_history` | Recent recorded scans |
+| `get_scan_history` | Recent recorded scans; `include_titles` adds each scan's per-title results |
+| `get_title` | One tracked title by exact folder name: stage, dates, days to next step, latest decision |
+| `search_titles` | Up to 20 tracked titles whose folder name contains the text |
 | `get_summary` / `get_readiness` | Tracking counts; enabled routes |
 
 ## Adding actions later

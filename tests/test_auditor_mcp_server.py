@@ -64,6 +64,28 @@ def test_tool_call_sends_bearer_and_filters(server):
     assert TOKEN not in result['content'][0]['text']
 
 
+def test_title_tools_send_arguments_and_require_them(server):
+    result = rpc('tools/call', {'name': 'get_title', 'arguments': {'title': 'Some Movie', 'library': 'Movies'}})['result']
+    assert not result['isError']
+    path, auth = SEEN[-1]
+    assert path.startswith('/api/v1/titles/lookup?') and 'title=Some+Movie' in path and auth == 'Bearer ' + TOKEN
+    rpc('tools/call', {'name': 'search_titles', 'arguments': {'q': 'dune'}})
+    assert SEEN[-1][0] == '/api/v1/titles/search?q=dune'
+    SEEN.clear()
+    assert rpc('tools/call', {'name': 'get_title', 'arguments': {}})['error']['code'] == -32602
+    assert not SEEN
+    listed = {tool['name']: tool for tool in rpc('tools/list')['result']['tools']}
+    assert listed['get_title']['inputSchema']['required'] == ['title']
+    assert 'required' not in listed['get_summary']['inputSchema']
+
+
+def test_boolean_arguments_become_true_false(server):
+    rpc('tools/call', {'name': 'get_scan_history', 'arguments': {'include_titles': True, 'page_size': 2}})
+    assert 'include_titles=true' in SEEN[-1][0]
+    rpc('tools/call', {'name': 'get_scan_history', 'arguments': {'include_titles': False}})
+    assert 'include_titles=false' in SEEN[-1][0]
+
+
 def test_http_errors_are_marked(server):
     mcp.TOOLS['probe'] = {'description': '', 'path': '/missing', 'schema': {}}
     try:
