@@ -43,11 +43,30 @@ TOOLS = {
         'description': 'Scheduler state: running, queued, next run, last result, limits.',
         'path': '/api/v1/audit-status', 'schema': {}},
     'get_scan_history': {
-        'description': 'Recent recorded scans with counts of moves and deletions.',
+        'description': 'Recent recorded scans with counts of moves and deletions. Set include_titles to also get '
+                       'each scan\'s per-title results (library, stage, destination, reason code, outcome); that '
+                       'needs title details enabled in the auditor and page_size of 5 or less.',
         'path': '/api/v1/scan-history',
         'schema': {'page': {'type': 'integer', 'minimum': 1, 'maximum': 100},
                    'page_size': {'type': 'integer', 'minimum': 1, 'maximum': 20},
-                   'outcome': {'type': 'string', 'enum': ['all', 'completed', 'review', 'unknown']}}},
+                   'outcome': {'type': 'string', 'enum': ['all', 'completed', 'review', 'unknown']},
+                   'include_titles': {'type': 'boolean'}}},
+    'get_title': {
+        'description': 'Look up one tracked title by exact folder name: current stage, saved dates and age, days '
+                       'until its next step, the latest recorded decision with reason code, and any Jellyfin '
+                       'protection signal. Reads saved data only. Requires title details to be enabled.',
+        'path': '/api/v1/titles/lookup',
+        'schema': {'title': {'type': 'string', 'description': 'Exact title folder name.'}, 'library': LIBRARY,
+                   'stage': {'type': 'string', 'enum': ['Waiting', 'Holding', 'Keep', 'Removal']}},
+        'required': ['title']},
+    'search_titles': {
+        'description': 'Find tracked titles whose folder name contains the text (case-insensitive), across all '
+                       'stages and libraries; returns up to 20 with the same detail as get_title. Requires '
+                       'title details to be enabled.',
+        'path': '/api/v1/titles/search',
+        'schema': {'q': {'type': 'string', 'description': 'Text to find in the title folder name.'}, 'library': LIBRARY,
+                   'stage': {'type': 'string', 'enum': ['Waiting', 'Holding', 'Keep', 'Removal']}},
+        'required': ['q']},
     'get_summary': {
         'description': 'Saved tracking counts per stage and whether an operation is unresolved.',
         'path': '/api/v1/summary', 'schema': {}},
@@ -104,7 +123,12 @@ def call_tool(name, arguments):
     unknown = set(arguments) - set(tool['schema'])
     if unknown:
         raise ValueError('Unknown arguments: ' + ', '.join(sorted(unknown)))
-    params = {**tool.get('fixed', {}), **{key: str(value) for key, value in arguments.items()}}
+    missing = [key for key in tool.get('required', ()) if key not in arguments]
+    if missing:
+        raise ValueError('Missing arguments: ' + ', '.join(missing))
+    params = {**tool.get('fixed', {}),
+              **{key: ('true' if value else 'false') if isinstance(value, bool) else str(value)
+                 for key, value in arguments.items()}}
     status, body = fetch(tool['path'], params)
     return {'content': [{'type': 'text', 'text': json.dumps({'http_status': status, 'body': body}, indent=2)}],
             'isError': status >= 400}
@@ -136,7 +160,8 @@ def handle(message):
     if method == 'tools/list':
         return reply(message, {'tools': [
             {'name': name, 'description': tool['description'], 'annotations': {'readOnlyHint': True},
-             'inputSchema': {'type': 'object', 'properties': tool['schema'], 'additionalProperties': False}}
+             'inputSchema': {'type': 'object', 'properties': tool['schema'], 'additionalProperties': False,
+                             **({'required': tool['required']} if tool.get('required') else {})}}
             for name, tool in TOOLS.items()]})
     if method == 'tools/call':
         params = message.get('params') or {}
