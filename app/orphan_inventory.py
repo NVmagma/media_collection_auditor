@@ -11,7 +11,7 @@ from app.mount_identity import read_fd_mount_id
 # Zero-byte videos, stream pointers, disc images, and incomplete downloads still
 # count as media or unknown files, not metadata that can be cleaned up.
 VIDEO_SUFFIXES=frozenset(('.mkv','.mp4','.m4v','.avi','.mov','.ts','.m2ts','.mts','.mpg','.mpeg',
-    '.wmv','.iso','.webm','.ogv','.ogg','.flv','.3gp','.mxf','.vob','.ifo','.bup','.bdmv','.m2v','.strm'))
+    '.wmv','.iso','.webm','.ogv','.ogg','.flv','.3gp','.mxf','.vob','.ifo','.bup','.bdmv','.m2v','.strm','.mk3d'))
 SIDECAR_SUFFIXES=frozenset(('.nfo','.jpg','.jpeg','.png','.webp','.srt','.ass','.ssa','.vtt','.sub','.idx'))
 HOUSEKEEPING=frozenset(('.ds_store','thumbs.db','desktop.ini'))
 MAX_ENTRIES=20000

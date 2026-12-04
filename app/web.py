@@ -650,6 +650,9 @@ def collection_health(state, stages, warnings, config=None):
                               + ", ".join(sorted(locations)) + ". Review tracking after the next audit.")
                 elif not any(lib == library for lib, _ in unavailable):
                     detail = f"{stage}: tracking record has no matching folder in readable lifecycle directories"
+                    issues.append({"library": library, "title": title, "detail": detail,
+                                   "forget_stage": stage})
+                    continue
                 else:
                     continue
                 issues.append({"library": library, "title": title, "detail": detail})
@@ -1045,6 +1048,9 @@ except ModuleNotFoundError as error:
 else:
     app.register_blueprint(_create_arr_import_blueprint(is_admin=admin_authorized))
 
+
+from app.forget_missing_web import create_blueprint as _create_forget_missing_blueprint
+app.register_blueprint(_create_forget_missing_blueprint(is_admin=admin_authorized))
 
 from app.backup_web import create_blueprint as _create_backup_blueprint
 
