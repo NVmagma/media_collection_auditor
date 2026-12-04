@@ -21,6 +21,7 @@ have `Cache-Control: no-store` and describe observations, not action authority.
 | `/api/v1/bottlenecks` | Where saved lifecycle records are stuck, with gates, reason codes and throughput |
 | `/api/v1/titles/lookup` | One tracked title by exact folder name: stage, saved dates, time to next step, latest recorded decision |
 | `/api/v1/titles/search` | Up to twenty tracked titles whose folder name contains the text |
+| `/api/v1/protected-titles` | Titles on the auditor's own protection list (needs title details; no query parameters) |
 
 Title lists contain whole-title lifecycle records. Individual staged TV seasons
 are currently available in the auditor dashboard rather than these lists.
@@ -71,7 +72,9 @@ not cleared when a title moves on. `next_step` gives the configured wait for tha
 remaining and whether it is past due; it never authorizes a transition and ignores protection
 and the other safety checks. `latest_decision` is the title's row from the newest completed
 scan, with its reason code, and `protection_signal` is set when that reason is a Jellyfin
-protection. A title missing from the newest scan's recorded rows has no `latest_decision`.
+protection. A title missing from the newest scan's recorded rows has no `latest_decision`. `protected_locally` is true when the
+title is on the auditor's own protection list (see [MCP server](mcp-server.md#protected-titles)), false when it is not, and
+`null` when that list could not be read.
 
 `/api/v1/scan-history` returns each scan's per-title results as `title_details` when the request
 adds `include_titles=true`, title details are enabled, and `page_size` is at most five (each scan
@@ -88,6 +91,7 @@ These routes are not available in `READ_ONLY_API_SERVICE` mode, and neither toke
 | Route | Purpose |
 | --- | --- |
 | `POST /api/v1/actions/scan` | Body `{"note"?}`. In Dry Run the preview starts at once; while live it creates a pending request (202). |
+| `POST /api/v1/actions/protect-title` | Body `{"library","title","note"?}`. Adds a title with a saved tracking record to the local protection list and runs at once, even in Dry Run (`title_protected` or `already_protected`). Refused with 409 if no such record is saved or the list is unreadable. |
 | `POST /api/v1/actions/forget-record` | Body `{"library","title","stage","note"?}`. Always pending (202). Refused with 409 in Dry Run or when no such record is saved. |
 | `GET /api/v1/actions/requests[?status=]` | Up to twenty recent requests. |
 | `GET /api/v1/actions/requests/<id>` | One request's status and result code. |

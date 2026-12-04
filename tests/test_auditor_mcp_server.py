@@ -142,7 +142,7 @@ def test_unknown_method():
 
 # Request tools (only with a separate action token)
 
-REQUEST_TOOLS = {'request_scan', 'request_forget_record', 'get_action_request', 'list_action_requests'}
+REQUEST_TOOLS = {'request_scan', 'request_forget_record', 'protect_title', 'get_action_request', 'list_action_requests'}
 
 
 def test_request_tools_are_hidden_without_an_action_token(server):
@@ -202,3 +202,31 @@ def test_post_redirects_do_not_forward_the_action_token(server, monkeypatch):
     monkeypatch.setitem(mcp.ACTION_TOOLS, 'probe', {'description': '', 'method': 'POST', 'path': '/redirect', 'schema': {}})
     result = rpc('tools/call', {'name': 'probe'})
     assert result['result']['isError'] is True and len(SEEN) == 1
+
+
+def test_protect_title_is_an_action_tool_with_an_honest_description(server, monkeypatch):
+    monkeypatch.setenv('AUDITOR_ACTION_TOKEN', ACTION_TOKEN)
+    tools = {tool['name']: tool for tool in rpc('tools/list')['result']['tools']}
+    protect = tools['protect_title']
+    assert protect['annotations']['readOnlyHint'] is False and protect['annotations']['destructiveHint'] is False
+    assert protect['inputSchema']['required'] == ['library', 'title']
+    assert 'only an administrator can undo' in protect['description'] and 'Jellyfin' in protect['description']
+    arguments = {'library': 'Movies', 'title': 'Dune', 'note': 'family favourite'}
+    assert not rpc('tools/call', {'name': 'protect_title', 'arguments': arguments})['result']['isError']
+    assert SEEN[-1] == ('/api/v1/actions/protect-title', 'Bearer ' + ACTION_TOKEN) and BODIES[-1] == arguments
+    SEEN.clear()
+    assert rpc('tools/call', {'name': 'protect_title', 'arguments': {'title': 'x'}})['error']['code'] == -32602
+    assert not SEEN
+
+
+def test_protect_title_is_hidden_without_an_action_token(server):
+    assert 'protect_title' not in {tool['name'] for tool in rpc('tools/list')['result']['tools']}
+    assert rpc('tools/call', {'name': 'protect_title', 'arguments': {'library': 'Movies', 'title': 'x'}})['error']['code'] == -32602
+
+
+def test_list_protected_titles_is_a_read_tool_using_the_read_token(server, monkeypatch):
+    monkeypatch.setenv('AUDITOR_ACTION_TOKEN', ACTION_TOKEN)
+    tools = {tool['name']: tool for tool in rpc('tools/list')['result']['tools']}
+    assert tools['list_protected_titles']['annotations']['readOnlyHint'] is True
+    rpc('tools/call', {'name': 'list_protected_titles'})
+    assert SEEN[-1] == ('/api/v1/protected-titles', 'Bearer ' + TOKEN)

@@ -186,7 +186,7 @@ def _integration_readiness():
         'coordinator_scope': 'unavailable' if read_only_service_enabled() else 'current_process',
         'routes': ['/api/v1/readiness', '/api/v1/summary', '/api/v1/audit-status',
                    '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status', '/api/v1/bottlenecks',
-                   '/api/v1/titles/lookup', '/api/v1/titles/search'],
+                   '/api/v1/titles/lookup', '/api/v1/titles/search', '/api/v1/protected-titles'],
         'libraries': _known_library_names(), 'title_limit': 10,
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
@@ -381,13 +381,37 @@ def _title_lookup_response(*, exact):
     if error:
         return {'status': error}, 400
     try:
+        from app import protected_titles
+        try:
+            protected = protected_titles.protected_pairs()
+        except protected_titles.ProtectionUnavailable:
+            protected = None
         settings, now, state, _run, history = _saved_observations()
         report = find_titles(state=state, history=history, settings=settings, now=now,
-                             **{('title' if exact else 'query'): value}, library=library, stage=stage)
+                             **{('title' if exact else 'query'): value}, library=library, stage=stage,
+                             protected=protected)
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
                 'media_actions_authorized': False}, 503
     return {'schema_version': 1, **report}, 200
+
+
+@app.get('/api/v1/protected-titles')
+def integration_protected_titles():
+    """Titles on the auditor's own protection list. Read-only."""
+    from app import protected_titles
+    if request.args:
+        return {'status': 'invalid_query'}, 400
+    if not _title_details_enabled():
+        return {'status': 'title_details_disabled'}, 404
+    try:
+        rows = protected_titles.entries()
+    except protected_titles.ProtectionUnavailable:
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
+                'media_actions_authorized': False}, 503
+    return {'schema_version': 1, 'status': 'advisory_only', 'read_only': True, 'media_actions_authorized': False,
+            'total': len(rows), 'limit': 100, 'truncated': len(rows) > 100,
+            'items': [{key: row[key] for key in ('library', 'title', 'added_at', 'added_by')} for row in rows[:100]]}, 200
 
 
 @app.get('/api/v1/titles/lookup')

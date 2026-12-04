@@ -51,31 +51,50 @@ def prepare(kind, body, *, read_state):
         if set(body) - {'note', 'library', 'title', 'stage'} or {'library', 'title', 'stage'} - set(body):
             raise ActionRefused('invalid_params')
         library, title, stage = body['library'], body['title'], body['stage']
-        if (not valid_library_name(library) or stage not in STAGES or not isinstance(title, str)
-                or not 0 < len(title) <= 255 or title != title.strip() or any(_control(c) for c in title)
-                or '/' in title or '\\' in title):
+        _valid_title(library, title)
+        if stage not in STAGES:
             raise ActionRefused('invalid_params')
         if _dry_run():
             raise ActionRefused('dry_run')
         _require_record(read_state, library, title, stage)
         return {'library': library, 'title': title, 'stage': stage}, 'approval'
+    if kind == 'protect_title':
+        # Protecting only makes the lifecycle more cautious, so it runs at once, even in Dry Run.
+        if set(body) - {'note', 'library', 'title'} or {'library', 'title'} - set(body):
+            raise ActionRefused('invalid_params')
+        library, title = body['library'], body['title']
+        _valid_title(library, title)
+        _require_record(read_state, library, title, None)
+        return {'library': library, 'title': title}, 'direct'
     raise ActionRefused('unknown_kind')
 
 
+def _valid_title(library, title):
+    if (not valid_library_name(library) or not isinstance(title, str)
+            or not 0 < len(title) <= 255 or title != title.strip() or any(_control(c) for c in title)
+            or '/' in title or '\\' in title):
+        raise ActionRefused('invalid_params')
+
+
 def _require_record(read_state, library, title, stage):
-    """Refuse requests for records that are not saved, so approvers only see real ones."""
+    """Refuse requests for records that are not saved, so approvers and the list only see real titles.
+
+    With no stage, a saved record in any stage counts.
+    """
     from app.json_forget_missing import SECTIONS
     from app.media_libraries import split_media_key
     try:
         state = read_state()
     except Exception:
         raise ActionRefused('state_unavailable') from None
-    for key in state.get(SECTIONS[stage], {}):
-        try:
-            if split_media_key(key) == (library, title):
-                return
-        except ValueError:
-            continue
+    sections = SECTIONS.values() if stage is None else (SECTIONS[stage],)
+    for section in sections:
+        for key in state.get(section, {}):
+            try:
+                if split_media_key(key) == (library, title):
+                    return
+            except ValueError:
+                continue
     raise ActionRefused('record_not_found')
 
 
@@ -86,6 +105,8 @@ def execute(kind, params):
             return _scan(params)
         if kind == 'forget_record':
             return _forget(params)
+        if kind == 'protect_title':
+            return _protect(params)
     except ActionRefused as error:
         return False, error.args[0]
     except Exception:
@@ -114,3 +135,12 @@ def _forget(params):
     except Exception:
         return False, 'failed'
     return True, 'record_forgotten'
+
+
+def _protect(params):
+    from app import protected_titles
+    try:
+        added = protected_titles.add(params['library'], params['title'], by='assistant')
+    except protected_titles.ProtectionRefused as error:
+        return False, error.args[0]
+    return True, 'title_protected' if added else 'already_protected'

@@ -76,6 +76,10 @@ TOOLS = {
     'get_summary': {
         'description': 'Saved tracking counts per stage and whether an operation is unresolved.',
         'path': '/api/v1/summary', 'schema': {}},
+    'list_protected_titles': {
+        'description': 'List titles on the auditor\'s own protection list (up to 100): library, title, when and by '
+                       'whom they were protected. Requires title details to be enabled.',
+        'path': '/api/v1/protected-titles', 'schema': {}},
     'get_readiness': {
         'description': 'Which API routes and options are enabled on this auditor.',
         'path': '/api/v1/readiness', 'schema': {}},
@@ -93,6 +97,17 @@ ACTION_TOOLS = {
                        'If it is live, this only creates a request that a person must approve in the dashboard; '
                        'this tool never starts a live scan by itself.' + APPROVAL,
         'method': 'POST', 'path': '/api/v1/actions/scan', 'schema': {'note': NOTE}},
+    'protect_title': {
+        'description': 'Protect one tracked title on the auditor\'s own protection list. It is treated like the '
+                       'keep-forever tag: moved to Keep at the next live scan, never deleted, TV seasons kept. This '
+                       'takes effect at once with no approval because it only prevents removal; nothing is changed in '
+                       'Jellyfin, Radarr or Sonarr, and only an administrator can undo it. A title already in Removal '
+                       'stays there, blocked from deletion. Use get_title first to confirm the exact library and folder '
+                       'name.',
+        'method': 'POST', 'path': '/api/v1/actions/protect-title',
+        'schema': {'library': LIBRARY, 'title': {'type': 'string', 'description': 'Exact title folder name.'},
+                   'note': NOTE},
+        'required': ['library', 'title']},
     'request_forget_record': {
         'description': 'Ask to forget one saved lifecycle record whose title folder no longer exists anywhere. Only the '
                        'tracking record is removed, never media. Always needs a person to approve it in the dashboard. '

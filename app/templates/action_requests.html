@@ -15,7 +15,14 @@
 {% else %}<p class="empty">No requests are waiting.</p>{% endif %}
 <h2>Recent requests</h2>
 {% if recent %}<div class="table-wrap"><table><thead><tr><th>Request</th><th>Status</th><th>Result</th><th>Made</th></tr></thead><tbody>
-{% for row in recent %}<tr><td>{{ kinds.get(row.kind, row.kind) }}{% if row.kind == 'forget_record' %}<br>{{ row.params.title }} ({{ row.params.library }}, {{ row.params.stage }}){% endif %}</td><td>{{ row.status|capitalize }}{% if row.tier == 'direct' %}<br><span class="muted">Ran without approval (Dry Run)</span>{% endif %}</td><td>{{ results.get(row.result.code, row.result.code) if row.result else '' }}</td><td>{{ row.created_at[:16]|replace('T', ' ') }} UTC</td></tr>{% endfor %}</tbody></table></div>
+{% for row in recent %}<tr><td>{{ kinds.get(row.kind, row.kind) }}{% if row.kind == 'forget_record' %}<br>{{ row.params.title }} ({{ row.params.library }}, {{ row.params.stage }}){% elif row.kind == 'protect_title' %}<br>{{ row.params.title }} ({{ row.params.library }}){% endif %}</td><td>{{ row.status|capitalize }}{% if row.tier == 'direct' %}<br><span class="muted">Ran without approval{% if row.kind == 'scan' %} (Dry Run){% endif %}</span>{% endif %}</td><td>{{ results.get(row.result.code, row.result.code) if row.result else '' }}</td><td>{{ row.created_at[:16]|replace('T', ' ') }} UTC</td></tr>{% endfor %}</tbody></table></div>
 {% else %}<p class="empty">No requests yet.</p>{% endif %}
+<h2>Protected titles</h2>
+{% if protection_error %}<p class="notice warning" role="alert">{{ protection_error }}</p>{% endif %}
+<p class="muted">Titles on the auditor's own protection list are treated like the keep-forever tag: they are moved to Keep, never deleted, and their TV seasons are kept. Nothing is changed in Jellyfin, Radarr or Sonarr. An assistant can add titles; only you can remove them. A title already in Removal stays there, blocked from deletion, until you move it yourself.</p>
+{% if protected %}<div class="table-wrap"><table><thead><tr><th>Title</th><th>Library</th><th>Protected</th><th>Remove</th></tr></thead><tbody>
+{% for row in protected %}<tr><td>{{ row.title }}</td><td>{{ row.library }}</td><td>{{ row.added_at[:16]|replace('T', ' ') }} UTC<br><span class="muted">by {{ row.added_by }}</span></td>
+<td><form method="post" action="{{ url_for('action_requests.unprotect', identifier=row.id) }}" class="history-controls"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Remove protection</button></form></td></tr>{% endfor %}</tbody></table></div>
+{% elif not protection_error %}<p class="empty">No titles are protected.</p>{% endif %}
 <p class="muted">Every request and decision is also appended to the action audit log in the Auditor Logs mount. Pending requests expire after 12 hours. Revoke the assistant's access by clearing the Action API token in Settings → Integrations.</p>
 </section></main></div></body></html>

@@ -12,6 +12,7 @@ import re
 from pathlib import PurePosixPath
 
 from app.jellyfin_signals import review_jellyfin_observation
+from app.protected_titles import ProtectionUnavailable, is_protected
 
 PAGE_SIZE = 100
 FIELDS = ("played", "favorite", "disliked", "keep", "keep_all", "protected")
@@ -200,6 +201,13 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
         identities = {(item_id, path) for _, item_id, path, _, _ in matched}
         if len(identities) != 1:
             blockers.append("jellyfin_title_ambiguous")
+    # A title on the auditor's own protection list is treated like one tagged keep-forever. An unreadable
+    # list blocks the title: nothing may move or be deleted when protection cannot be known.
+    locally_protected = False
+    try:
+        locally_protected = is_protected(media_key)
+    except ProtectionUnavailable:
+        blockers.append("local_protection_unavailable")
     signals = {name: False for name in FIELDS}
     observed_tags = set()
     if not blockers:
@@ -214,6 +222,9 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
             signals["keep"] |= keep_all_tv
             signals["keep_all"] |= tag_names["keep_all"] in normalized or keep_all_tv
             signals["protected"] |= tag_names["protected"] in normalized
+        if locally_protected:
+            signals["protected"] = True
+            observed_tags.add(tag_names["protected"].lower())
         if signals["protected"]:
             signals["keep_all"] = True
     absence_verified = blockers == ['jellyfin_title_unmatched'] and not near_match
@@ -230,6 +241,7 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
         "blockers": blockers + contract["blockers"],
         "signals": contract["signals"] if not blockers else None,
         "observed_tags": tuple(sorted(observed_tags)) if not blockers else None,
+        "locally_protected": locally_protected,
         "identity": (matched[0][1], matched[0][2]) if not blockers else None,
         "absence_verified": absence_verified,
         "authorization": "not_authorized",
