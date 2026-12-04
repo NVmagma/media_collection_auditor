@@ -1,14 +1,19 @@
 # MCP server for diagnostics
 
 `scripts/auditor_mcp_server.py` lets an MCP client (for example Claude Desktop or Claude Code)
-ask the auditor why titles are stuck. It is one standard-library Python file (3.9+) that
-speaks MCP over stdio and calls the read-only [integration API](integration-api.md). It can
-run on a laptop or any other device that can reach the auditor over HTTP(S).
+ask the auditor why titles are stuck, and optionally ask it to act. It is one standard-library
+Python file (3.9+) that speaks MCP over stdio and calls the [integration API](integration-api.md).
+It can run on a laptop or any other device that can reach the auditor over HTTP(S).
 
 ## Safety
 
-- Every tool is read-only. There is no tool that scans, moves, deletes or edits settings,
-  and the integration token cannot do those things even if one were added.
+- By default every tool is read-only. There is no tool that scans, moves, deletes or edits settings,
+  and the integration token cannot do those things.
+- Request tools exist only if you also set `AUDITOR_ACTION_TOKEN` (see [Action requests](#action-requests)).
+  They can only ask: a live scan or a record removal waits for an administrator to approve it in the
+  auditor's dashboard, and no tool can edit settings, change protection, or delete media.
+- The read-only token and the action token are different credentials. Each is sent only to its own
+  routes, and the auditor rejects each token on the other's routes.
 - The token is sent only in an `Authorization` header to `AUDITOR_URL`. Redirects are not
   followed, so the token is never forwarded elsewhere.
 - Title names appear only if you enable `INTEGRATION_API_TITLE_DETAILS`. `get_title`, `search_titles`,
@@ -55,8 +60,28 @@ run on a laptop or any other device that can reach the auditor over HTTP(S).
 | `search_titles` | Up to 20 tracked titles whose folder name contains the text |
 | `get_summary` / `get_readiness` | Tracking counts; enabled routes |
 
-## Adding actions later
+The request tools in the next section appear only when an action token is configured.
 
-Actions are intentionally absent. If added, they should not use this token: use a separate
-credential and an approval step the operator completes in the auditor's own dashboard, so an
-assistant can only propose an action and a person approves it.
+## Action requests
+
+Optional, and off until you create an action token. An assistant can then create requests; it cannot
+approve them.
+
+1. In Settings → Integrations, generate an **Action API token** (it must differ from the read-only
+   token) and apply the settings.
+2. Add `AUDITOR_ACTION_TOKEN` to the MCP server's environment next to `AUDITOR_TOKEN`.
+   For Claude Code add `-e AUDITOR_ACTION_TOKEN=...` to the `claude mcp add` command.
+3. Approve or deny requests under **Action requests** in the dashboard (administrators only).
+
+| Tool | What it does |
+| --- | --- |
+| `request_scan` | While Dry Run is on, starts a preview at once. While live, only creates a request for an administrator to approve; approving queues a live scan with the usual 15-minute cooldown and action limits. |
+| `request_forget_record` | Asks to forget one saved lifecycle record whose title folder no longer exists anywhere (the Forget record action). Always waits for approval. Refused up front in Dry Run or if no such record is saved. |
+| `get_action_request` / `list_action_requests` | Show whether a request is pending, executed, refused, denied or expired. |
+
+Approving a request runs the same guarded code as the dashboard button, so its checks still apply: a
+live scan is refused if Dry Run was changed after the request, and Forget record is refused if the folder
+reappeared or an operation is pending. Pending requests expire after 12 hours, at most ten can wait at
+once and at most 30 can be made per hour. Every request and decision is appended to
+`action_audit.jsonl` in the Auditor Logs mount (kind, parameters, who acted and a result code; never
+tokens or notes). To revoke an assistant's access, clear the Action API token or tick **Disable API**.

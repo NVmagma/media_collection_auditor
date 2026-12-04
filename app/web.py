@@ -27,7 +27,7 @@ from manual_rescue import rescue_title
 from auth import session_key, jellyfin_login, current_user, store_token, discard_token, verify_user
 from run_control import snapshot, request_run
 from config_store import FIELDS, KEYS, SECRETS, BOOLS, DEFAULTS, FIELD_HELP, load_config, save_config, validate, redacted_config, setting
-from integration_api import authorize_summary, read_only_service_enabled
+from integration_api import authorize_summary, authorize_action, action_api_enabled, read_only_service_enabled
 from integration_status import (selected_backup_status, selected_scan_capture, project_scan_capture, read_selected_coverage, selected_run_snapshot, selected_run_history, selected_audit_status_report, audit_status_report, collect_widget_media_index, widget_media_urls, widget_media_base,
     read_selected_tracking_status as read_tracking_status,
     read_selected_tracking_titles as read_tracking_titles,
@@ -49,7 +49,9 @@ def require_login():
         'integration_bottlenecks','integration_title_lookup','integration_title_search','health'):
         return {'status':'read_only_service'},404
     if request.path.startswith('/api/v1/'):
-        failure=authorize_summary(request.headers.get('Authorization'))
+        # The action token and the read-only token are not interchangeable.
+        authorize = authorize_action if request.path.startswith('/api/v1/actions/') else authorize_summary
+        failure=authorize(request.headers.get('Authorization'))
         if failure is not None: return failure
         if request.endpoint is None and getattr(request.routing_exception,'code',None)==404:
             return {'status':'route_not_found','schema_version':1,'message':'Unknown integration route. See /api/v1/readiness for supported routes.'},404
@@ -188,6 +190,7 @@ def _integration_readiness():
         'libraries': _known_library_names(), 'title_limit': 10,
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
+        'action_api_enabled': action_api_enabled() and not read_only_service_enabled(),
     }
 
 
@@ -1112,6 +1115,16 @@ else:
 from app.forget_missing_web import create_blueprint as _create_forget_missing_blueprint
 app.register_blueprint(_create_forget_missing_blueprint(is_admin=admin_authorized))
 
+def _read_saved_state():
+    return read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
+
+if not read_only_service_enabled():
+    from app.action_api import create_blueprint as _create_action_api_blueprint
+    from app.action_requests_web import create_blueprint as _create_action_requests_blueprint
+    app.register_blueprint(_create_action_api_blueprint(read_state=_read_saved_state))
+    app.register_blueprint(_create_action_requests_blueprint(
+        is_admin=admin_authorized, current_name=lambda: g.user['name'], read_state=_read_saved_state))
+
 from app.backup_web import create_blueprint as _create_backup_blueprint
 
 def _backup_paths():
@@ -1171,7 +1184,9 @@ def settings():
                 updated[SEASON_CONSENT] = SEASON_VERSION
             else:
                 updated[SEASON_CONSENT] = None
-            if request.form.get('disable_integration_api')=='yes': updated['INTEGRATION_API_TOKEN']=''
+            if request.form.get('disable_integration_api')=='yes': updated['INTEGRATION_API_TOKEN']=updated['ACTION_API_TOKEN']=''
+            if updated.get('ACTION_API_TOKEN') and updated.get('ACTION_API_TOKEN')==updated.get('INTEGRATION_API_TOKEN'):
+                raise ValueError('The action token must differ from the read-only token.')
             validate_policy({**DEFAULTS,**initial_environment(),**updated})
             if request.form.get('settings_action')!='apply':
                 raise ValueError('Use Apply Requested Settings to apply your changes.')
