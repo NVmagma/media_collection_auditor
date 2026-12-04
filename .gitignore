@@ -20,3 +20,6 @@ __pycache__/
 # Leave old local recipes alone. Builds use docker/runtime.Dockerfile.
 /Dockerfile
 /dockerfile
+
+# Local agent session handoff note; never push to the repo.
+SESSION_NOTES.md
