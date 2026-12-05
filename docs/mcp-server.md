@@ -12,6 +12,8 @@ It can run on a laptop or any other device that can reach the auditor over HTTP(
 - Request tools exist only if you also set `AUDITOR_ACTION_TOKEN` (see [Action requests](#action-requests)).
   They can only ask: a live scan or a record removal waits for an administrator to approve it in the
   auditor's dashboard, and no tool can edit settings, change protection, or delete media.
+  `request_scan` with `preview: true` is a forced-preview scan: it runs at once, **never moves or
+  deletes**, and does not change the saved Dry Run setting.
 - The read-only token and the action token are different credentials. Each is sent only to its own
   routes, and the auditor rejects each token on the other's routes.
 - The token is sent only in an `Authorization` header to `AUDITOR_URL`. Redirects are not
@@ -76,7 +78,7 @@ approve them.
 
 | Tool | What it does |
 | --- | --- |
-| `request_scan` | While Dry Run is on, starts a preview at once. While live, only creates a request for an administrator to approve; approving queues a live scan with the usual 15-minute cooldown and action limits. |
+| `request_scan` | While Dry Run is on, starts a preview at once. While live, only creates a request for an administrator to approve; approving queues a live scan with the usual 15-minute cooldown and action limits. **`preview: true` requests a forced-preview scan:** it runs at once with no approval, **never moves or deletes anything**, does not change the saved Dry Run setting, and proposes only (same `rehearse_scan` preview used in Dry Run); it does not require matching saved `DRY_RUN`. |
 | `protect_title` | Adds one tracked title to the auditor's own protection list. Runs at once, with no approval, because it only prevents removal (see [Protected titles](#protected-titles)). |
 | `request_forget_record` | Asks to forget one saved lifecycle record whose title folder no longer exists anywhere (the Forget record action). Always waits for approval. Refused up front in Dry Run or if no such record is saved. |
 | `get_action_request` / `list_action_requests` | Show whether a request is pending, executed, refused, denied or expired. |

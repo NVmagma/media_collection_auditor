@@ -21,6 +21,7 @@ class FakeWorker:
     def __init__(self):
         self.dry_run = True
         self.calls = []
+        self.forced_preview_calls = []
         self.result = {'status': 'queued'}
 
     def load_settings(self):
@@ -29,8 +30,10 @@ class FakeWorker:
     def report(self):
         return {'status': 'advisory_only', 'running': False, 'queued': False}
 
-    def request(self, *, expected_dry_run=None):
-        self.calls.append(expected_dry_run)
+    def request(self, *, expected_dry_run=None, force_preview=False):
+        if not force_preview:
+            self.calls.append(expected_dry_run)
+        self.forced_preview_calls.append(force_preview)
         return self.result
 
 
@@ -120,6 +123,38 @@ def test_identical_pending_requests_are_not_duplicated(actions):
     first, second = post(client, 'scan').json, post(client, 'scan').json
     assert first['request']['id'] == second['request']['id'] and second['duplicate_of_pending_request']
     assert len(client.get('/api/v1/actions/requests', headers=ACTION).json['requests']) == 1
+
+
+def test_forced_preview_on_live_runs_directly_and_never_moves_or_deletes(actions):
+    client, worker, _, tmp_path = actions
+    worker.dry_run = False  # live install; saved Dry Run untouched
+    response = post(client, 'scan', {'preview': True, 'note': 'forced preview check'})
+    assert response.status_code == 200  # not 202 approval
+    request = response.json['request']
+    assert (request['kind'], request['tier'], request['status']) == ('scan', 'direct', 'executed')
+    assert request['params'] == {'live': False, 'preview': True} and request['result'] == {'code': 'scan_queued'}
+    assert worker.calls == []  # no saved-DRY_RUN matching, no live admission request path
+    assert worker.forced_preview_calls == [True]
+    assert [line['event'] for line in audit_lines(tmp_path)] == ['auto_started', 'executed']
+    # saved Dry Run setting is not modified by a forced preview
+    assert worker.dry_run is False
+
+
+def test_forced_preview_rejects_non_boolean_and_unknown_params(actions):
+    client, worker, *_ = actions
+    worker.dry_run = False
+    assert post(client, 'scan', {'preview': 'true'}).status_code == 400
+    assert post(client, 'scan', {'preview': True, 'live': True}).status_code == 400
+    assert worker.calls == [] and worker.forced_preview_calls == []
+
+
+def test_forced_preview_refusal_is_recorded_and_reported(actions):
+    client, worker, *_ = actions
+    worker.dry_run = False
+    worker.result = {'status': 'busy'}
+    response = post(client, 'scan', {'preview': True})
+    assert response.status_code == 409 and response.json['request']['status'] == 'refused'
+    assert response.json['request']['result'] == {'code': 'scan_busy'}
 
 
 def test_direct_scan_refusal_is_recorded_and_reported(actions):

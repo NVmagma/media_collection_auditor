@@ -95,8 +95,15 @@ ACTION_TOOLS = {
     'request_scan': {
         'description': 'Ask the auditor to start a scan. If the auditor is in Dry Run this starts a preview at once. '
                        'If it is live, this only creates a request that a person must approve in the dashboard; '
-                       'this tool never starts a live scan by itself.' + APPROVAL,
-        'method': 'POST', 'path': '/api/v1/actions/scan', 'schema': {'note': NOTE}},
+                       'this tool never starts a live scan by itself. Set preview=true to request a forced-preview '
+                       'scan while the auditor is live: it runs at once with no approval, never moves or deletes '
+                       'anything, does not change the saved Dry Run setting, and proposes only (same rehearse_scan '
+                       'preview used in Dry Run).' + APPROVAL,
+        'method': 'POST', 'path': '/api/v1/actions/scan',
+        'schema': {'note': NOTE,
+                   'preview': {'type': 'boolean', 'default': False,
+                               'description': 'Force a preview scan that never moves or deletes, even while live; '
+                                              'runs at once with no approval; saved Dry Run unchanged.'}}},
     'protect_title': {
         'description': 'Protect one tracked title on the auditor\'s own protection list. It is treated like the '
                        'keep-forever tag: moved to Keep at the next live scan, never deleted, TV seasons kept. This '
