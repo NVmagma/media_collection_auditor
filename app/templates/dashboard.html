@@ -98,6 +98,7 @@
       <details id="health-findings" open>
         <summary>Collection health · {{ health_issues|length }} item(s) needing review</summary>
         <p class="muted">Read-only comparison of media folders, tracking timestamps, and pending Arr updates. A newly moved title may appear here until the next audit.</p>
+        {% if signals_age is not none %}<p class="muted">Jellyfin tags and favorites shown here were refreshed {{ signals_age }} second(s) ago in the background.</p>{% endif %}
         {% if health_issues %}
         <ul>{% for issue in health_issues %}
           <li><strong>{{ issue.library }} · {{ issue.title }}</strong>: {{ issue.detail }}

@@ -139,3 +139,9 @@ The Review screen's Collection health list shows "tracking record has no matchin
 After Arr confirms a title is gone, a Removal folder that still holds only metadata (for example Jellyfin's `.chapters` images, `.nfo`, subtitles or posters, with no video) counts as a finished deletion. The auditor never deletes those leftovers itself; orphan cleanup handles them later. Any other leftover file keeps the deletion pending for review. When a recovery review fails, the page now states the reason for a fixed set of known causes, such as "Arr no longer has the title, but its folder still holds files other than metadata".
 
 Recovery of an interrupted deletion compares stage directories by inode only. NFS device numbers change when a pod restarts, which previously made the review fail with "A lifecycle directory was replaced" after every rollout.
+
+## Dashboard load time
+
+The dashboard (`/`) and Review (`/review`) pages send a `Server-Timing` header and write a `Dashboard timing:` log line with the time spent in each part (`state`, `inventory`, `health`, `clocks`, `metadata_check`, `jellyfin_signals`, `decisions`, `history`, `render`). In browser dev tools, open the Network tab and the request's Timing panel to read it.
+
+Jellyfin tags and favorites on these pages are refreshed in a background thread, so a page never waits for Jellyfin once a value exists. A value under 60 seconds old is used directly, one under 15 minutes old is shown while a refresh runs, and anything older (or a failed refresh) shows as unknown. The refresh asks Jellyfin for one library-wide list per media type plus each user's favorites, instead of the whole library for every user. These values are display only; scans and deletion use their own Jellyfin checks. The check that hides metadata-only folders is reused for 10 minutes while a folder is unchanged.

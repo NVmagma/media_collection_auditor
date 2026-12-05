@@ -102,3 +102,28 @@ def test_housekeeping_type_must_match():
     assert not is_housekeeping('.nfs.2005104a.faff',stat.S_IFLNK)
     assert not is_housekeeping('.nfs',stat.S_IFREG)
     assert not is_housekeeping('.nfs.x/../y',stat.S_IFREG)
+
+
+def test_folder_inspection_is_reused_until_the_folder_changes(tmp_path):
+    folder = tmp_path / 'Title'; folder.mkdir()
+    web._INSPECT_CACHE.clear()
+    calls = []
+    def inspect(path):
+        calls.append(path); return {'status': 'metadata_only'}
+    assert web._metadata_only_cached(str(folder), inspect) is True
+    assert web._metadata_only_cached(str(folder), inspect) is True and len(calls) == 1
+    (folder / 'new.mkv').write_bytes(b'x')  # Changes the folder's own modification time.
+    web._metadata_only_cached(str(folder), lambda path: calls.append(path) or {'status': 'video_present'})
+    assert len(calls) == 2
+
+
+def test_directory_listing_skips_per_entry_stat_and_housekeeping(tmp_path, monkeypatch):
+    for suffix in ('', '_hold', '_keep', '_removal'):
+        root = tmp_path / ('Movies' + suffix); root.mkdir()
+    (tmp_path / 'Movies' / 'Film (2000)').mkdir()
+    (tmp_path / 'Movies' / '.deletedByTMM').mkdir()
+    (tmp_path / 'Movies' / 'stray.txt').write_text('x')
+    (tmp_path / 'Movies' / '.nfs0000abcd1234').write_text('x')
+    stages, warnings = web.filesystem_stages({}, dict(MEDIA_PATH=str(tmp_path), ENABLE_MOVIES='true', ENABLE_TV='false'))
+    assert not warnings and [row['title'] for row in stages['Waiting']] == ['Film (2000)']
+
