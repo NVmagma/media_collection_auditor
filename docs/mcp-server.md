@@ -55,7 +55,7 @@ It can run on a laptop or any other device that can reach the auditor over HTTP(
 | `get_bottlenecks` | Start here: stage funnel, gates, reason-code groups, throughput, ranked findings |
 | `list_blocked_titles` | Up to 20 titles filtered by `reason`, `library`, `stage` |
 | `get_audit_status` | Scheduler running/queued/next run |
-| `get_scan_history` | Recent recorded scans; `include_titles` adds each scan's per-title results |
+| `get_scan_history` | Recent recorded scans; `include_titles` adds each scan's per-title results; live scans also record `skipped_season_actions` (season preflight skips: `season_plan_blocked`, `no_season_choices`, `season_preflight_error`, `error_type`, app-internal `failure_sites`; no message/private path; visibility only, no change to what moves/deletes) |
 | `get_title` | One tracked title by exact folder name: stage, dates, days to next step, latest decision |
 | `search_titles` | Up to 20 tracked titles whose folder name contains the text |
 | `get_summary` / `get_readiness` | Tracking counts; enabled routes |
