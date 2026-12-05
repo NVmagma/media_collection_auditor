@@ -14,6 +14,21 @@ from app.arr_delete_transport import ArrTitleDelete
 from app.json_delete_execution import review_pending_delete,acknowledge_pending_delete
 
 
+# Only these fixed messages are shown; other errors may contain service details.
+SAFE_REASONS={
+    'Arr file removal has not finished':'Arr no longer has the title, but its folder still holds files other than metadata.',
+    'Deletion outcome not verified; no retry':'Arr still has the title (or could not confirm), and the delete is never sent again.',
+    'Deletion outcome changed':'The two Arr readbacks disagreed. Review again.',
+    'Deletion journal changed':'The saved deletion record no longer matches tracking.',
+    'Deletion stage identity changed':'A lifecycle directory was replaced since the delete started.',
+    'Deletion Arr endpoint changed':'The Arr address in Settings changed since the delete started.',
+    'Removal contents changed':'The folder contents changed since the delete started.',
+    'Removal title replaced':'The title folder was replaced since the delete started.',
+    'Title location not unique':'The title folder also exists in another lifecycle directory.',
+    'Tracking changed during review':'Tracking changed while reviewing. Review again.',
+}
+
+
 def create_blueprint(is_admin,load_settings=settings_snapshot):
     routes=Blueprint('json_recovery',__name__)
     def authorized():
@@ -98,7 +113,9 @@ def create_blueprint(is_admin,load_settings=settings_snapshot):
                     kwargs=dict(read_record=read,expected_fingerprint=request.form.get('fingerprint'))
                     if action=='finish_arr_sync': kwargs['send_update']=send
                     result=actions[action](store,**kwargs)
-        except Exception:
+        except Exception as exc:
             error='The operation could not be verified. The retained journal was not automatically cleared or replayed. Review again before another action.'
+            reason=SAFE_REASONS.get(str(exc)) if isinstance(exc,(RuntimeError,ValueError)) else None
+            if reason: error+=' Reason: '+reason
         return render_template('json_recovery.html',pending=pending,review=review,result=result,error=error), (409 if error else 200), {'Cache-Control':'no-store'}
     return routes

@@ -337,20 +337,23 @@ def selected_scan_capture():
     return None
 
 
-def project_scan_capture(capture):
-    """Use the same safe display fields for history and proposal responses."""
+def project_scan_capture(capture, *, title_details=False):
+    """Use the same safe display fields for history and proposal responses.
+
+    Per-title results are included only when the caller has checked that title details are enabled.
+    """
     if __package__:
         from .dashboard_tracking_snapshot import build_scan_view
     else:
         from dashboard_tracking_snapshot import build_scan_view
     base = {'schema_version':1, 'read_only':True, 'freshness_verified':False,
             'media_actions_authorized':False, 'history_scope':'current_process',
-            'history_persistent':False, 'per_title_details_available':False,
+            'history_persistent':False, 'per_title_details_available':title_details,
             'skipped_title_count':None, 'blocked_title_count':None}
     if not isinstance(capture, dict) or not isinstance(capture.get('run'), dict):
         return {**base, 'status':'unavailable', 'current':None, 'rows':None}
     run = capture['run']
-    view = build_scan_view(run, capture.get('history'), title_details=False)
+    view = build_scan_view(run, capture.get('history'), title_details=title_details)
     if run.get('status') != 'advisory_only' or not view['history_available']:
         return {**base, 'status':'unavailable', 'current':None, 'rows':None}
     return {**base, 'status':'advisory_only', 'history_scope':view['history_scope'],

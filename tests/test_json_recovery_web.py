@@ -39,3 +39,9 @@ def test_recovery_route_requires_selected_worker_and_admin(monkeypatch):
     assert client.get('/operation-recovery').status_code == 404
     monkeypatch.setenv('AUDITOR_WORKER_MODE','json_serialized')
     assert client.get('/operation-recovery').status_code == 401
+
+
+def test_failed_review_names_only_allowlisted_reasons():
+    from app.json_recovery_web import SAFE_REASONS
+    assert all('http' not in text and 'token' not in text.lower() for text in SAFE_REASONS.values())
+    assert 'Arr file removal has not finished' in SAFE_REASONS

@@ -6,7 +6,7 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 ## Released
 
 - Persistent JSON state, preserved clocks/extensions, serialized scans, and recovery journals.
-- Daily schedules, manual live scans, preview mode, one-hour cooldown, and five actions per library.
+- Daily schedules, manual live scans, preview mode, 15-minute cooldown, and five actions per library.
 - Fresh Jellyfin protection and exact Radarr/Sonarr path checks before media actions.
 - Left navigation, table/poster views, title details, progress, persistent History,
   and searchable complete scan results.
@@ -23,13 +23,47 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 
 1. Improve visibility of season actions skipped during preflight, including mount
    mismatches, episode monitoring overrides, and incomplete service observations.
+   **Partially addressed:** `apply_season_plans` now records skipped season
+   actions in `skipped_season_actions` (scan history `skipped_season_actions`)
+   with stable reasons (`season_plan_blocked`, `no_season_choices`,
+   `season_preflight_error`) plus `error_type`/app-internal `failure_sites`
+   only — no exception message or private path — and **no change to what
+   moves/deletes**; journal safety and session re-verification unchanged.
+   Still open: clearer mount-mismatch / episode-monitoring-override /
+   incomplete-observation sub-reasons and per-season preview rows.
 2. Add clearer preview and integration/API representation of individual staged
    seasons. Current title-list widgets expose whole-title Holding records.
+   **Partially addressed:** read-only `GET /api/v1/staged-seasons`
+   (`app/tv_season_holding.holding_seasons`) returns individual staged seasons
+   per title (`title`, `season`, staged/grace timestamps, `incomplete`),
+   read-only `media_actions_authorized=false`, no scans/actions, no private
+   paths, unknown state blocks (503), needs title details; still on top of
+   `tv_season_review` read-only per-show preview; per-season preview rows in
+   scan/title lists still open.
 3. Expand interruption recovery for season deletion; it currently requires manual review.
+   **Partially addressed:** read-only `tv_season_deletion_review(store)`
+   (`app/tv_season_recovery`) inspects an interrupted `tv_season_delete`
+   journal (`key`, season, isolation folder, `phase`), verifies session,
+   **never re-deletes / never purges `.season-delete-*` / never clears the
+   journal / never writes**, no private paths/secrets, returns
+   `manual_review`. `recover_season` still handles `tv_season_move`, not
+   season deletion. Automatic season-deletion recovery remains out of scope
+   (manual review; **hard-to-undo**); no change to `delete_season` safeguards.
 4. Continue validating backup recovery, notification delivery, and scheduled/manual
-   operations across supported deployment layouts.
+   operations across supported deployment layouts. **Tested-rollout artifacts:**
+   candidate acceptance `.github/workflows/json-worker.yml` (packaged entrypoint,
+   recovery rehearsals, disposable testing), backup/restore-copy checks, saved
+   notification delivery tests, `tests/test_action_limits.py`; **no production
+   change**; see stage-4 checklist.
 5. Extend first-run and upgrade coverage for the template-only Unraid deployment.
 6. Consider higher action limits only after a separate tested rollout.
+   **Current verified caps (unchanged):** `MAX_ACTIONS_PER_RUN` `1..10` (default
+   10; `validate_policy` rejects `0`/`11`/non-integer; `_days`; `config_store`
+   `INTS`; `LIVE_CANARY_LOCKED_KEYS`; "maximum destructive actions"),
+   per-library action `5`, per-library deletion `1`, total + orphan/season slots,
+   `ENABLE_SEASON_PRUNING=false`, no direct filesystem delete; `tests/test_action_limits.py`.
+   **No production raise here**; `AGENTS.md` "higher action limits only after a
+   separate tested rollout"; safety invariants.
 
 Roadmap items are proposals rather than a delivery schedule. Deletion safeguards,
 unknown-state handling, persistent clocks, and disposable testing remain release

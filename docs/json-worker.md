@@ -11,7 +11,7 @@ See [installation](installation.md) for the current runtime image and mounts.
 
 Daily scans use `DAILY_RUN_TIME` and `DAILY_RUN_TIMEZONE`, falling back to `TZ`.
 The default daily time is 02:00. Set an explicit time zone to avoid surprises.
-Manual live scans require confirmation, share a one-hour cooldown with scheduled
+Manual live scans require confirmation, share a 15-minute cooldown with scheduled
 live scans, and cannot overlap. Applying settings does not start a scan.
 `RUN_INTERVAL_HOURS` is a legacy setting and does not control this worker's daily
 schedule.
@@ -90,7 +90,52 @@ fresh protection, an exact Sonarr source, unchanged contents, and a valid saved
 clock. It does not rewrite file dates. Future content dates continue to block
 aging moves toward Holding and do not approve deletion.
 
-The Library view omits `.deletedByTMM` housekeeping folders and folders verified
+Scans and the Library view ignore `.nfs*` files, which an NFS client leaves behind when a file is
+deleted while still open. The Library view omits `.deletedByTMM` housekeeping folders and folders verified
 to contain only metadata. This does not remove files or change tracking. Unknown
 or unreadable contents stay visible; Cleanup Review and tracking coverage remain
 separate from the filtered Library view.
+
+## Moving folders on NFS
+
+Folder moves use a Linux no-replace rename (`renameat2` with `RENAME_NOREPLACE`) so a
+move can never overwrite anything. NFS does not support that flag, so on an NFS mount
+every move stops with "Atomic no-replace rename unsupported" and leaves a pending
+intent to cancel on the recovery page.
+
+Turn on **Allow Folder Moves on NFS** in Settings (Safety), or set
+`ALLOW_NFS_DIRECTORY_RENAME=true` in the container environment, to allow a narrow
+fallback. The saved setting is kept with your other settings, so it survives image updates. It is off by default and applies only to directories. The destination must be
+absent immediately before a plain rename, and a directory rename cannot replace a folder
+with contents or a file. The remaining gap is an empty folder created at the destination
+in the instant between the check and the rename. Files and symlinks are never moved this
+way. 
+## Jellyfin users without library access
+
+Before a title can move or be deleted, every Jellyfin user must be able to see it. The
+auditor reads each user's favorite, watched and tag state, and any one of them can
+protect a title. A title that some user cannot see is held back (`jellyfin_unavailable`).
+This matters for libraries such as Movies Removal when only some users are allowed to
+open them.
+
+Turn on **Ignore Jellyfin Users Without Library Access** in Settings (Safety) to skip
+only users whom Jellyfin's own settings deny access to the library holding the title.
+That means "Enable access to all libraries" is off and the library is not in their list, or
+the library is in their blocked folders. Everything else still blocks: a user who has
+access but cannot see the title (for example because of a blocked tag), an unreadable
+policy, or a library that cannot be identified from its folder paths.
+
+The trade-off: a skipped user's earlier favorite or watched mark for that title is not
+considered, because the auditor cannot read it. Users who can see the title are always
+counted. The option is off by default and applies to scans and to the final check before a
+move or deletion.
+
+## Forgetting a tracking record with no folder
+
+The Review screen's Collection health list shows "tracking record has no matching folder" for titles whose folder was deleted or renamed outside the auditor. Administrators get a **Forget this record** button on those rows. It removes only that stage's saved record. It never touches media, Radarr, Sonarr or Jellyfin, and it refuses (changing nothing) when Dry Run is on, an operation is pending, a lifecycle directory cannot be read, the record is gone, or a folder with that name (case-insensitive) exists in any stage directory. `.mk3d` files now count as video, so folders holding them are no longer reported as having no video.
+
+## Deletion with leftover metadata
+
+After Arr confirms a title is gone, a Removal folder that still holds only metadata (for example Jellyfin's `.chapters` images, `.nfo`, subtitles or posters, with no video) counts as a finished deletion. The auditor never deletes those leftovers itself; orphan cleanup handles them later. Any other leftover file keeps the deletion pending for review. When a recovery review fails, the page now states the reason for a fixed set of known causes, such as "Arr no longer has the title, but its folder still holds files other than metadata".
+
+Recovery of an interrupted deletion compares stage directories by inode only. NFS device numbers change when a pod restarts, which previously made the review fail with "A lifecycle directory was replaced" after every rollout.

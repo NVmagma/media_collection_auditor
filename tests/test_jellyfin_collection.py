@@ -1,3 +1,4 @@
+import pytest
 from datetime import datetime
 
 from app.jellyfin_collection import collect_title_observation
@@ -157,3 +158,109 @@ def test_only_complete_unmatched_catalogs_prove_absence_for_metadata_cleanup():
     assert collect(failed)['absence_verified'] is False
     assert collect(transport({'u1':[item(path='/media/Movies/movie/file.mkv')],'u2':[]}))['absence_verified'] is False
     assert collect(transport({'u1':[item()],'u2':[item()]}))['absence_verified'] is False
+
+
+# --- Users who have no access to the title's library (opt-in) ---
+
+LIBRARY = "lib-removal"
+FOLDERS = [{"ItemId": "lib-movies", "Locations": ["/media/Movies"]},
+           {"ItemId": LIBRARY, "Locations": ["/media/Movies_removal"]}]
+REMOVAL_PATH = "/media/Movies_removal/Movie/file.mkv"
+
+
+def access_transport(pages, policies, folders=FOLDERS):
+    users = [{"Id": uid, "Policy": policy} for uid, policy in policies.items()]
+    base = transport(pages, users)
+    def fetch(path, params):
+        if path == "/Library/VirtualFolders":
+            if folders is None:
+                raise TimeoutError("offline")
+            return folders
+        return base(path, params)
+    return fetch
+
+
+def collect_ignoring(fetch, enabled=True):
+    return collect_title_observation(
+        fetch=fetch, jellyfin_type="Movie", folder="Movie", media_key="Movies/Movie", now=NOW,
+        ignore_users_without_library_access=enabled)
+
+
+ALL = {"EnableAllFolders": True, "BlockedMediaFolders": []}
+ONLY_MOVIES = {"EnableAllFolders": False, "EnabledFolders": ["lib-movies"]}
+BLOCKED = {"EnableAllFolders": True, "BlockedMediaFolders": [LIBRARY]}
+
+
+def test_user_without_library_access_is_skipped_only_when_enabled():
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": []}
+    fetch = access_transport(pages, {"u1": ALL, "u2": ONLY_MOVIES})
+    assert collect_ignoring(fetch)["status"] == "shape_valid_untrusted"
+    blocked = collect_ignoring(fetch, enabled=False)
+    assert "jellyfin_title_user_coverage_incomplete" in blocked["blockers"]
+
+
+def test_blocked_media_folder_counts_as_no_access():
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": []}
+    result = collect_ignoring(access_transport(pages, {"u1": ALL, "u2": BLOCKED}))
+    assert result["status"] == "shape_valid_untrusted"
+
+
+def test_user_with_access_who_cannot_see_the_title_still_blocks():
+    """For example a blocked tag: Jellyfin allows the library, so the missing data matters."""
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": []}
+    result = collect_ignoring(access_transport(pages, {"u1": ALL, "u2": ALL}))
+    assert "jellyfin_title_user_coverage_incomplete" in result["blockers"]
+    granted = {"EnableAllFolders": False, "EnabledFolders": [LIBRARY]}
+    result = collect_ignoring(access_transport(pages, {"u1": ALL, "u2": granted}))
+    assert "jellyfin_title_user_coverage_incomplete" in result["blockers"]
+
+
+def test_one_user_without_access_does_not_excuse_another():
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": [], "u3": []}
+    fetch = access_transport(pages, {"u1": ALL, "u2": ONLY_MOVIES, "u3": ALL})
+    assert "jellyfin_title_user_coverage_incomplete" in collect_ignoring(fetch)["blockers"]
+
+
+def test_a_skipped_user_with_a_visible_title_still_counts_their_signals():
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": [item(path=REMOVAL_PATH, favorite=True)]}
+    result = collect_ignoring(access_transport(pages, {"u1": ALL, "u2": ONLY_MOVIES}))
+    assert result["signals"]["favorite"] is True
+
+
+@pytest.mark.parametrize("policy", [None, {}, {"EnableAllFolders": "false"}, {"EnableAllFolders": False},
+                                    {"EnableAllFolders": False, "EnabledFolders": "lib-movies"}])
+def test_unclear_policy_keeps_the_full_requirement(policy):
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": []}
+    result = collect_ignoring(access_transport(pages, {"u1": ALL, "u2": policy}))
+    assert "jellyfin_title_user_coverage_incomplete" in result["blockers"]
+
+
+@pytest.mark.parametrize("folders", [None, [], "bad", [{"ItemId": "x", "Locations": ["/media/Other"]}],
+                                     [{"ItemId": "a", "Locations": ["/media/Movies_removal"]},
+                                      {"ItemId": "b", "Locations": ["/media/Movies_removal"]}]])
+def test_unreadable_or_ambiguous_libraries_keep_the_full_requirement(folders):
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": []}
+    result = collect_ignoring(access_transport(pages, {"u1": ALL, "u2": ONLY_MOVIES}, folders))
+    assert "jellyfin_title_user_coverage_incomplete" in result["blockers"]
+
+
+def test_library_path_must_match_whole_folder_names():
+    folders = [{"ItemId": LIBRARY, "Locations": ["/media/Movies_rem"]}]
+    pages = {"u1": [item(path=REMOVAL_PATH)], "u2": []}
+    result = collect_ignoring(access_transport(pages, {"u1": ALL, "u2": ONLY_MOVIES}, folders))
+    assert "jellyfin_title_user_coverage_incomplete" in result["blockers"]
+
+
+def test_transport_allows_only_the_library_list_route():
+    from app.jellyfin_transport import ScheduledJellyfinGET, ScheduledTransportError
+    fetch = ScheduledJellyfinGET(base_url="http://127.0.0.1:1", token="t")
+    for path in ("/Library/Refresh", "/Library/VirtualFolders/Query", "/Library"):
+        with pytest.raises(ScheduledTransportError, match="route_rejected"):
+            fetch(path, None)
+
+
+def test_option_is_off_by_default_on_the_settings_page():
+    from app import config_store
+    key = "JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS"
+    assert key in config_store.FIELDS["Safety"] and config_store.DEFAULTS[key] == "false"
+    assert key in config_store.BOOLS and key in config_store.FIELD_HELP

@@ -24,7 +24,7 @@ season retention, and metadata quarantine are separate options that default to
 off. Each deletion option requires its own warning acknowledgment in Settings.
 Existing installations retain their saved settings when the image is updated.
 
-Live scans share a one-hour cooldown and run one at a time. Each scan allows up
+Live scans share a 15-minute cooldown and run one at a time. Each scan allows up
 to five actions per library and ten overall, with a configurable lower total.
 Whole-title deletions are limited to one per library per scan. TV season deletion
 is limited to one season per scan within the same action budget.

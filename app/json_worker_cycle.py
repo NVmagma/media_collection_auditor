@@ -152,7 +152,8 @@ class JSONMoveServices:
             token=values.get('JELLYFIN_API_TOKEN',''))
         result=collect_title_observation(fetch=fetch,jellyfin_type='Series' if is_tv_library(request.library, request.media_type) else 'Movie',
             folder=request.title,media_key=media_key_for(request.library, request.title, request.media_type),
-            now=now,tag_names=tags)
+            now=now,tag_names=tags,
+            ignore_users_without_library_access=values.get('JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS','false')=='true')
         return result['signals'] if result['status'] == 'shape_valid_untrusted' and not result['blockers'] else None
 
 
@@ -192,14 +193,15 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
     with scan_attempt(store,now=now,trigger=trigger) as attempt:
         report=evidence
         report.update(execution_mode='live',scanned_titles=None,decisions=(),
-                completed_moves=[],completed_deletions=[],completed_quarantines=[],completed_season_moves=[],completed_season_deletions=[],discovery_changes=None,failure_stage=None)
+                completed_moves=[],completed_deletions=[],completed_quarantines=[],completed_season_moves=[],completed_season_deletions=[],discovery_changes=None,failure_stage=None,
+                skipped_season_actions=[])
         phase='collection'
         try:
             plan=collect(attempt.session,settings=values,now=local_now)
             from app.orphan_cleanup import plan_cleanup,record_observations,decisions as orphan_decisions
             cleanup=plan_cleanup(attempt.session.state,plan,values,now)
             record_observations(attempt.session,cleanup)
-            report.update(scanned_titles=plan['scanned_titles'],
+            report.update(scanned_titles=plan['scanned_titles'],library_status=plan.get('library_status'),inventory_issues=plan.get('inventory_issues'),
                 decisions=orphan_decisions(plan,cleanup),
                 discovery_changes=plan['clock_changes_applied'])
             emit('execution')
@@ -266,7 +268,8 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
                 apply_season_plans(attempt, titles=plan['season_titles'],
                     slots=min(limit - len(completed_actions), 5 - tv_used), settings=values,
                     read_settings=lambda: validate_policy(settings_snapshot())[0],
-                    completed=report['completed_season_moves'], deleted=report['completed_season_deletions'], now=now)
+                    completed=report['completed_season_moves'], deleted=report['completed_season_deletions'], now=now,
+                    skipped=report['skipped_season_actions'])
             attempt.finish(result='completed')
             report['result']='completed'
         except Exception as error:

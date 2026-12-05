@@ -12,7 +12,7 @@ from app.scan_progress import observe,emit
 from zoneinfo import ZoneInfo
 
 from app.json_readonly_scan import _bool
-from app.json_scan_control import admission_status
+from app.json_scan_control import admission_status, INTERVAL_SECONDS
 from app.json_tracking_store import JsonTrackingStore
 from app.json_worker_cycle import run_cycle,validate_policy
 from app.failure_diagnostics import failure_details,clean_failure_details
@@ -79,6 +79,7 @@ class JSONWorkerService:
         self.lock=Lock(); self.wake=Event(); self.running=False; self.queued=False; self.queued_settings=None
         self.progress=None; self.progress_started=None
         self.latest=None; self.records=[]; self.next_run=None; self.execution_blocked=False
+        self.queued_preview=False
 
     def _observe_progress(self, value):
         with self.lock:
@@ -100,20 +101,28 @@ class JSONWorkerService:
     def gate(self,values):
         validate_policy(values)
         if _bool(values,'DRY_RUN','true'): return {'status':'ready','retry_after_seconds':0,'next_allowed_at':None}
+        from app.protected_titles import ProtectionUnavailable, protected_pairs
+        try: protected_pairs()
+        except ProtectionUnavailable:  # A live scan must not guess at protection.
+            return {'status':'review_required','retry_after_seconds':0,'next_allowed_at':None}
         with JsonTrackingStore(values.get('STATE_FILE','/app/logs/auditor_state.json')).session() as session:
             return admission_status(session.state,now=self.clock())
 
-    def request(self,*,expected_dry_run=None):
+    def request(self,*,expected_dry_run=None,force_preview=False):
         with self.lock:
             if self.running or self.queued: return {'status':'busy'}
             try:
                 values=deepcopy(self.load_settings())
-                if expected_dry_run is not None and _bool(values,'DRY_RUN','true') is not expected_dry_run:
+                if not force_preview and expected_dry_run is not None and _bool(values,'DRY_RUN','true') is not expected_dry_run:
                     return {'status':'settings_changed'}
-                gate=self.gate(values)
+                # Forced preview must never require live admission and must never move/delete;
+                # gate on a DRY_RUN copy, saved settings are left untouched.
+                gate_values=deepcopy(values)
+                if force_preview: gate_values['DRY_RUN']='true'
+                gate=self.gate(gate_values)
             except Exception: return {'status':'review_required'}
             if gate['status'] != 'ready': return gate
-            self.queued_settings=values; self.queued=True; self.wake.set()
+            self.queued_settings=values; self.queued=True; self.queued_preview=bool(force_preview); self.wake.set()
             return {'status':'queued'}
 
     def report(self):
@@ -132,7 +141,7 @@ class JSONWorkerService:
                 values={}
                 self.execution_blocked=True
             return dict(status='advisory_only',execution_mode='scheduled_preview' if dry else 'scheduled_live_moves',
-                maximum_actions=limit,per_library_action_limit=5,minimum_live_scan_interval_seconds=3600,
+                maximum_actions=limit,per_library_action_limit=5,minimum_live_scan_interval_seconds=INTERVAL_SECONDS,
                 permanent_deletion_authorized=not dry and values.get('ALLOW_PERMANENT_DELETE')=='true',
                 per_library_deletion_limit=1, deletions_completed=latest.get('deletions_completed'),running=self.running,queued=self.queued,rescuing=False,
                 next_run=self.next_run.isoformat() if self.next_run else None,
@@ -162,6 +171,8 @@ class JSONWorkerService:
             if trigger == 'scheduled' and self.queued: raise RuntimeError('Manual request already queued')
             queued_settings=deepcopy(self.queued_settings)
             self.queued_settings=None
+            queued_preview=self.queued_preview
+            self.queued_preview=False
             self.running=True; self.queued=False; self.wake.clear()
             self.progress_started=monotonic()
             self.progress=dict(phase='starting',label='Starting scan',checked=None,total=None,library=None)
@@ -175,6 +186,10 @@ class JSONWorkerService:
             values=deepcopy(self.load_settings())
             if trigger=='manual' and values!=queued_settings:
                 raise ValueError('Queued settings changed; request a fresh scan')
+            if queued_preview:
+                # Forced preview on a live install: inject DRY_RUN on a copy so _run_cycle takes
+                # the rehearse_scan preview path; never move/delete; saved settings are not modified.
+                values=deepcopy(values); values['DRY_RUN']='true'
             record['dry_run']=_bool(values,'DRY_RUN','true')
             with observe(self._observe_progress):
                 result=self.execute(JsonTrackingStore(values.get('STATE_FILE','/app/logs/auditor_state.json')),
@@ -196,7 +211,9 @@ class JSONWorkerService:
                 deletions_proposed=sum(row['outcome']=='delete_proposed' for row in decisions),arr_completed=len(completed)+len(deleted),
                 moves_proposed=sum(row['outcome']=='proposed' for row in decisions),
                 discovery_changes=result.get('discovery_changes',result.get('clock_changes_applied')),
-                scanned_titles=result.get('scanned_titles'),json_decisions=decisions)
+                scanned_titles=result.get('scanned_titles'),json_decisions=decisions,
+                skipped_season_actions=list(result.get('skipped_season_actions', ()) or ()))
+            record['library_status']=_library_status(result.get('library_status'),result.get('inventory_issues'))
             record['title_details']=_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined)
             record['title_detail_pages']=[_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined,offset=offset) for offset in range(0,len(decisions),100)]
             with self.lock: self.execution_blocked=result.get('pending_operation_present') is True
@@ -226,6 +243,36 @@ class JSONWorkerService:
             ' verified_moves='+str(record.get('moves_completed'))+
             ' outcome='+str(record.get('result_basis')),flush=True)
         return record
+
+
+def _library_status(value,issues=None):
+    """Keep only known per-library collection facts. Failure text must be short and plain."""
+    import re
+    from app.media_libraries import valid_library_name
+    if not isinstance(value,(list,tuple)) or len(value)>16: return None
+    rows=[]
+    for item in value:
+        if not isinstance(item,dict) or not valid_library_name(item.get('library')): return None
+        row={'library':item['library']}
+        for key in ('inventory_complete','jellyfin_complete','arr_complete'):
+            row[key]=item.get(key) if type(item.get(key)) is bool else None
+        count=item.get('titles')
+        row['titles']=count if type(count) is int and 0<=count<=100000 else None
+        for key in ('jellyfin_failure','arr_failure'):
+            text=item.get(key)
+            row[key]=text if isinstance(text,str) and re.fullmatch(r"[A-Za-z0-9_ .:,;()'-]{1,160}",text) else None
+        row['inventory_issues']=[]
+        rows.append(row)
+    reasons={'unsupported_stage_entry','ambiguous_title_stage','inventory_limit_exceeded','stage_unavailable_or_changed'}
+    for issue in issues if isinstance(issues,(list,tuple)) else ():
+        target=next((row for row in rows if isinstance(issue,dict) and row['library']==issue.get('library')),None)
+        if (target is not None and issue.get('stage') in ('Waiting','Holding','Keep','Removal')
+                and issue.get('reason') in reasons and len(target['inventory_issues'])<8):
+            names=[''.join('?' if ord(c)<32 or ord(c)==127 else c for c in name)
+                for name in (issue.get('entries') if isinstance(issue.get('entries'),(list,tuple)) else ())
+                if isinstance(name,str) and 0<len(name)<=255][:8]
+            target['inventory_issues'].append({'stage':issue['stage'],'reason':issue['reason'],'entries':names})
+    return rows
 
 
 def _title_details(decisions,completed,result,uncertain=None,deleted=(),quarantined=(),*,offset=0):

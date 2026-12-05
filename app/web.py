@@ -11,6 +11,7 @@ import zipfile
 from urllib.parse import quote
 from datetime import timedelta
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 from pathlib import Path
 from flask import Flask, render_template, request, Response, redirect, url_for, session, g, send_file
@@ -19,14 +20,14 @@ from app.unraid_setup import authenticate
 from app.stage_entries import is_housekeeping
 from app.media_libraries import configured_media_libraries, media_key_for, media_library_for, split_media_key
 from lifecycle_decisions import decide
-from dashboard_tracking_snapshot import lifecycle_clock, observation_datetime, summarize_dashboard_clocks, dashboard_overview, build_scan_view
+from dashboard_tracking_snapshot import read_json_dashboard_snapshot, lifecycle_clock, observation_datetime, summarize_dashboard_clocks, dashboard_overview, build_scan_view
 from connection_tests import check_connection, SERVICES
 from audit_history import read_history
 from manual_rescue import rescue_title
 from auth import session_key, jellyfin_login, current_user, store_token, discard_token, verify_user
 from run_control import snapshot, request_run
 from config_store import FIELDS, KEYS, SECRETS, BOOLS, DEFAULTS, FIELD_HELP, load_config, save_config, validate, redacted_config, setting
-from integration_api import authorize_summary, read_only_service_enabled
+from integration_api import authorize_summary, authorize_action, action_api_enabled, read_only_service_enabled
 from integration_status import (selected_backup_status, selected_scan_capture, project_scan_capture, read_selected_coverage, selected_run_snapshot, selected_run_history, selected_audit_status_report, audit_status_report, collect_widget_media_index, widget_media_urls, widget_media_base,
     read_selected_tracking_status as read_tracking_status,
     read_selected_tracking_titles as read_tracking_titles,
@@ -44,10 +45,13 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 def require_login():
     if read_only_service_enabled() and request.endpoint not in (
         'integration_summary','integration_audit_status','integration_titles','integration_readiness',
-        'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status','health'):
+        'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status',
+        'integration_bottlenecks','integration_title_lookup','integration_title_search','health'):
         return {'status':'read_only_service'},404
     if request.path.startswith('/api/v1/'):
-        failure=authorize_summary(request.headers.get('Authorization'))
+        # The action token and the read-only token are not interchangeable.
+        authorize = authorize_action if request.path.startswith('/api/v1/actions/') else authorize_summary
+        failure=authorize(request.headers.get('Authorization'))
         if failure is not None: return failure
         if request.endpoint is None and getattr(request.routing_exception,'code',None)==404:
             return {'status':'route_not_found','schema_version':1,'message':'Unknown integration route. See /api/v1/readiness for supported routes.'},404
@@ -181,11 +185,22 @@ def _integration_readiness():
         'poster_lookup_enabled': setting('INTEGRATION_API_MEDIA', 'false').lower() == 'true',
         'coordinator_scope': 'unavailable' if read_only_service_enabled() else 'current_process',
         'routes': ['/api/v1/readiness', '/api/v1/summary', '/api/v1/audit-status',
-                   '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status'],
+                   '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status', '/api/v1/bottlenecks',
+                   '/api/v1/titles/lookup', '/api/v1/titles/search', '/api/v1/protected-titles', '/api/v1/staged-seasons'],
         'libraries': _known_library_names(), 'title_limit': 10,
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
+        'action_api_enabled': action_api_enabled() and not read_only_service_enabled(),
+        'build': _build_info(),
     }
+
+
+def _build_info():
+    """Report the source revision baked into the image so a rollout can be confirmed."""
+    revision = os.environ.get('AUDITOR_BUILD_REVISION', '').strip().lower()
+    if not re.fullmatch('[0-9a-f]{40}', revision):
+        return {'revision': None, 'short': None, 'candidate_tag': None}
+    return {'revision': revision, 'short': revision[:7], 'candidate_tag': 'json-candidate-' + revision}
 
 
 @app.get('/api/v1/readiness')
@@ -210,9 +225,13 @@ def integration_backup_status():
     return report, 200 if report['packet_verified'] else 503
 
 
-def _scan_api_report():
+def _scan_api_report(*, title_details=False):
     capture = None if read_only_service_enabled() else selected_scan_capture()
-    return project_scan_capture(capture)
+    return project_scan_capture(capture, title_details=title_details)
+
+
+def _title_details_enabled():
+    return setting('INTEGRATION_API_TITLE_DETAILS', 'false').lower() == 'true'
 
 
 @app.get('/api/v1/scan-history')
@@ -226,7 +245,16 @@ def integration_scan_history():
     outcome = request.args.get('outcome', 'all')
     if outcome not in ('all','completed','review','unknown') or len(request.args.getlist('outcome')) > 1:
         return {'status':'invalid_outcome'}, 400
-    report = _scan_api_report()
+    include_titles = request.args.get('include_titles', 'false')
+    if include_titles not in ('true', 'false') or len(request.args.getlist('include_titles')) > 1:
+        return {'status':'invalid_query'}, 400
+    include_titles = include_titles == 'true'
+    if include_titles:
+        if not _title_details_enabled():
+            return {'status':'title_details_disabled'}, 404
+        if values['page_size'] > 5:  # Each scan can carry up to 100 title rows.
+            return {'status':'invalid_pagination'}, 400
+    report = _scan_api_report(title_details=include_titles)
     rows = report.pop('rows')
     base = {**report, **values, 'outcome':outcome, 'pagination_scope':'current_capture',
             'retained_limit':100}
@@ -293,6 +321,146 @@ def integration_coverage():
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         return {**base, 'status':'unavailable', 'rows':None, 'complete':False,
                 'storage_authority':'unavailable', 'state_revision':None}, 503
+
+
+def _saved_observations():
+    """Settings, local time, saved tracking, run state and scan history for read-only reports."""
+    config = load_config()
+    # load_config drops keys the Settings page does not list, but the worker reads the saved consent from the file.
+    try:
+        from app.json_worker_service import read_saved_settings
+        consent = read_saved_settings().get('REMOVAL_DELETION_CONSENT')
+    except ValueError:
+        consent = None
+    settings = {**os.environ, **config}
+    if consent: settings['REMOVAL_DELETION_CONSENT'] = consent
+    zone = ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
+    now = datetime.now(zone).replace(tzinfo=None)
+    state = read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
+    run = None if read_only_service_enabled() else selected_run_snapshot(snapshot)
+    history = [row for row in read_history(100) if isinstance(row, dict)]
+    return settings, now, state, run, history
+
+
+@app.get('/api/v1/bottlenecks')
+def integration_bottlenecks():
+    """Explain where saved lifecycle records are stuck. Read-only; never scans or acts."""
+    from app.bottleneck_report import build_report, valid_filter
+    allowed = {'titles', 'reason', 'library', 'stage'}
+    if any(key not in allowed or len(request.args.getlist(key)) != 1 for key in request.args):
+        return {'status': 'invalid_query'}, 400
+    titles = request.args.get('titles', 'false')
+    if titles not in ('true', 'false'):
+        return {'status': 'invalid_query'}, 400
+    include_titles = titles == 'true'
+    reason, library, stage = (request.args.get(key) for key in ('reason', 'library', 'stage'))
+    if include_titles and setting('INTEGRATION_API_TITLE_DETAILS', 'false').lower() != 'true':
+        return {'status': 'title_details_disabled'}, 404
+    if not include_titles and any(value is not None for value in (reason, library, stage)):
+        return {'status': 'invalid_query'}, 400
+    error = valid_filter(reason, library, stage, _known_library_names())
+    if error:
+        return {'status': error}, 400
+    try:
+        settings, now, state, run, history = _saved_observations()
+        report = build_report(state=state, history=history, settings=settings, run=run, now=now,
+                              include_titles=include_titles, reason=reason, library=library, stage=stage)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
+                'media_actions_authorized': False}, 503
+    return report, 200
+
+
+def _title_lookup_response(*, exact):
+    """Shared handler for single-title lookup and name search. Read-only; never scans or acts."""
+    from app.bottleneck_report import valid_filter
+    from app.title_lookup import find_titles
+    key = 'title' if exact else 'q'
+    allowed = {key, 'library', 'stage'}
+    if any(name not in allowed or len(request.args.getlist(name)) != 1 for name in request.args):
+        return {'status': 'invalid_query'}, 400
+    if not _title_details_enabled():
+        return {'status': 'title_details_disabled'}, 404
+    value = request.args.get(key)
+    if (not value or not value.strip() or len(value) > (255 if exact else 100)
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        return {'status': 'invalid_query'}, 400
+    library, stage = request.args.get('library'), request.args.get('stage')
+    error = valid_filter(None, library, stage, _known_library_names())
+    if error:
+        return {'status': error}, 400
+    try:
+        from app import protected_titles
+        try:
+            protected = protected_titles.protected_pairs()
+        except protected_titles.ProtectionUnavailable:
+            protected = None
+        settings, now, state, _run, history = _saved_observations()
+        report = find_titles(state=state, history=history, settings=settings, now=now,
+                             **{('title' if exact else 'query'): value}, library=library, stage=stage,
+                             protected=protected)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
+                'media_actions_authorized': False}, 503
+    return {'schema_version': 1, **report}, 200
+
+
+@app.get('/api/v1/protected-titles')
+def integration_protected_titles():
+    """Titles on the auditor's own protection list. Read-only."""
+    from app import protected_titles
+    if request.args:
+        return {'status': 'invalid_query'}, 400
+    if not _title_details_enabled():
+        return {'status': 'title_details_disabled'}, 404
+    try:
+        rows = protected_titles.entries()
+    except protected_titles.ProtectionUnavailable:
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True,
+                'media_actions_authorized': False}, 503
+    return {'schema_version': 1, 'status': 'advisory_only', 'read_only': True, 'media_actions_authorized': False,
+            'total': len(rows), 'limit': 100, 'truncated': len(rows) > 100,
+            'items': [{key: row[key] for key in ('library', 'title', 'added_at', 'added_by')} for row in rows[:100]]}, 200
+
+
+@app.get('/api/v1/staged-seasons')
+def integration_staged_seasons():
+    """Individual staged TV seasons (Leaving Soon / season Holding), per season. Read-only; never scans or acts."""
+    from app.json_readonly_scan import _days
+    from app.json_tracking_store import JsonTrackingStore
+    from app.tv_season_holding import holding_seasons
+    if request.args:
+        return {'status': 'invalid_query'}, 400
+    if not _title_details_enabled():
+        return {'status': 'title_details_disabled'}, 404
+    try:
+        holding_days = _days({'HOLDING_DAYS': setting('HOLDING_DAYS', '7')}, 'HOLDING_DAYS', '7')
+    except ValueError:
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True, 'media_actions_authorized': False}, 503
+    display_zone = (setting('DAILY_RUN_TIMEZONE', '') or os.environ.get('DAILY_RUN_TIMEZONE')
+                    or os.environ.get('TZ') or None)
+    try:
+        # Read-only: open + verify a session, never checkpoint; unknown state blocks rather than guessing.
+        with JsonTrackingStore(STATE_FILE).session() as session:
+            view = holding_seasons(session.state, holding_days=holding_days, display_zone=display_zone)
+            session.verify()
+    except Exception:
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True, 'media_actions_authorized': False}, 503
+    items = view['rows']
+    return {'schema_version': 1, 'status': 'advisory_only', 'read_only': True, 'media_actions_authorized': False,
+            'freshness_verified': False, 'total': len(items), 'incomplete': view['incomplete'], 'items': items}, 200
+
+
+@app.get('/api/v1/titles/lookup')
+def integration_title_lookup():
+    """One tracked title by exact folder name: stage, saved dates, time to next step, latest decision."""
+    return _title_lookup_response(exact=True)
+
+
+@app.get('/api/v1/titles/search')
+def integration_title_search():
+    """Tracked titles whose folder name contains the text, across stages and libraries."""
+    return _title_lookup_response(exact=False)
 
 
 @app.get("/api/v1/summary")
@@ -606,6 +774,9 @@ def collection_health(state, stages, warnings, config=None):
                               + ", ".join(sorted(locations)) + ". Review tracking after the next audit.")
                 elif not any(lib == library for lib, _ in unavailable):
                     detail = f"{stage}: tracking record has no matching folder in readable lifecycle directories"
+                    issues.append({"library": library, "title": title, "detail": detail,
+                                   "forget_stage": stage})
+                    continue
                 else:
                     continue
                 issues.append({"library": library, "title": title, "detail": detail})
@@ -1002,6 +1173,19 @@ else:
     app.register_blueprint(_create_arr_import_blueprint(is_admin=admin_authorized))
 
 
+from app.forget_missing_web import create_blueprint as _create_forget_missing_blueprint
+app.register_blueprint(_create_forget_missing_blueprint(is_admin=admin_authorized))
+
+def _read_saved_state():
+    return read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
+
+if not read_only_service_enabled():
+    from app.action_api import create_blueprint as _create_action_api_blueprint
+    from app.action_requests_web import create_blueprint as _create_action_requests_blueprint
+    app.register_blueprint(_create_action_api_blueprint(read_state=_read_saved_state))
+    app.register_blueprint(_create_action_requests_blueprint(
+        is_admin=admin_authorized, current_name=lambda: g.user['name'], read_state=_read_saved_state))
+
 from app.backup_web import create_blueprint as _create_backup_blueprint
 
 def _backup_paths():
@@ -1061,7 +1245,9 @@ def settings():
                 updated[SEASON_CONSENT] = SEASON_VERSION
             else:
                 updated[SEASON_CONSENT] = None
-            if request.form.get('disable_integration_api')=='yes': updated['INTEGRATION_API_TOKEN']=''
+            if request.form.get('disable_integration_api')=='yes': updated['INTEGRATION_API_TOKEN']=updated['ACTION_API_TOKEN']=''
+            if updated.get('ACTION_API_TOKEN') and updated.get('ACTION_API_TOKEN')==updated.get('INTEGRATION_API_TOKEN'):
+                raise ValueError('The action token must differ from the read-only token.')
             validate_policy({**DEFAULTS,**initial_environment(),**updated})
             if request.form.get('settings_action')!='apply':
                 raise ValueError('Use Apply Requested Settings to apply your changes.')
@@ -1162,7 +1348,7 @@ def run_now():
         if result['status']=='settings_changed':
             return {'ok':False,'message':'Settings changed during this request. Review them and request a fresh scan.'},409
         if result['status']=='cooldown':
-            return {'ok':False,'message':'Live scans must start at least 60 minutes apart.',
+            return {'ok':False,'message':'Live scans must start at least 15 minutes apart.',
                 'next_allowed_at':result['next_allowed_at']},429,{'Retry-After':str(result['retry_after_seconds'])}
         return {'ok':False,'message':'A scan is active or the retained operation needs review.'},409
     return {'ok':False,'message':'Serialized worker configuration is required.'},409

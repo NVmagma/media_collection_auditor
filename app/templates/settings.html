@@ -25,6 +25,7 @@
 {% else %}
 <input id="field-{{ key }}" name="{{ key }}" type="{{ 'password' if key in secrets else 'text' }}" value="{{ values[key] }}" autocomplete="off" placeholder="{{ 'Leave blank to keep existing secret' if key in secrets else 'Application default if blank' }}">
 {% endif %}
+{% if key == 'ACTION_API_TOKEN' %}<button type="button" id="generate-action-token">Generate token</button><button type="button" id="reveal-action-token">Show/hide new token</button><small>Must differ from the read-only token. Copy the new value privately before applying; saved tokens are never shown.</small>{% endif %}
 {% if key == 'INTEGRATION_API_TOKEN' %}<button type="button" id="generate-api-token">Generate token</button><button type="button" id="reveal-api-token">Show/hide new token</button><small>Copy the new value privately before applying; saved tokens are never shown.</small>{% endif %}
 </div></div>
 {% endfor %}

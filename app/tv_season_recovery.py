@@ -102,3 +102,48 @@ def recover_season(store, *, settings, expected=None, monitoring_factory=SonarrS
         control['journal'] = None
         session.checkpoint()
         return {'status': 'season_move_reconciled', 'season': season, 'restored': restore}
+
+
+def tv_season_deletion_review(store):
+    """Read-only review of an interrupted `tv_season_delete` journal (roadmap #3).
+
+    Confirms the season-deletion interruption without repeating anything: never
+    re-deletes, never purges the isolation folder, never clears the journal,
+    never writes state; `session.verify()`; no private paths/secrets. Manual
+    review/admin resolution is still required. Use `recover_season` for
+    `tv_season_move`, not season deletion.
+    """
+    with store.session() as session:
+        session.verify()
+        journal = _control(session.state)['journal']
+        if journal is None or journal['kind'] != 'tv_season_delete' or journal['library'] != 'TV':
+            raise RuntimeError('Pending TV season deletion required')
+        title = validate_title_folder(journal['title'])
+        details = journal['details']
+        if set(details) != {'key', 'record', 'isolation_folder'}:
+            raise RuntimeError('Unrecognized season deletion journal')
+        key = details['key']
+        record = details['record']
+        isolated = details['isolation_folder']
+        prefix = f'TV/{title}/'
+        if not isinstance(key, str) or not key.startswith(prefix) or not isinstance(record, dict):
+            raise RuntimeError('Invalid season deletion intent')
+        try:
+            season = int(key[len(prefix):])
+        except (ValueError, TypeError):
+            raise RuntimeError('Invalid season deletion intent') from None
+        if season < 1 or key != f'TV/{title}/{season}':
+            raise RuntimeError('Invalid season deletion intent')
+        name = record.get('name')
+        match = SEASON_FOLDER.fullmatch(name) if isinstance(name, str) else None
+        if not match or int(match[1]) != season:
+            raise RuntimeError('Invalid season deletion intent')
+        if not isinstance(isolated, str) or not isolated.startswith('.season-delete-') or '/' in isolated or '\\' in isolated:
+            raise RuntimeError('Invalid season isolation folder')
+        session.verify()
+        return {'schema_version': 1, 'status': 'manual_review', 'read_only': True,
+                'media_actions_performed': False, 'kind': 'tv_season_delete', 'library': 'TV',
+                'title': title, 'season': season, 'name': name, 'key': key,
+                'isolation_folder': isolated, 'phase': journal['phase'],
+                'note': 'Interrupted season deletion; not repeated; isolation folder contents are never automatically '
+                        'purged; resolve manually after review.'}

@@ -113,6 +113,14 @@ class HeldTitle:
         except BaseException:
             self.stack.close(); raise
     def __exit__(self,*args): self.stack.close()
+    def _metadata_only(self,fd):
+        from app.orphan_inventory import inspect_fd
+        try: title_fd=os.open(self.req.title,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+        except OSError: return False
+        try: return inspect_fd(title_fd)['status']=='metadata_only'
+        except (OSError,RuntimeError): return False
+        finally: os.close(title_fd)
+
     def verify(self,*,absent=False,identity=None,fingerprint=None):
         self.session.verify()
         for stage,(fd,path,expected) in self.roots.items():
@@ -126,7 +134,11 @@ class HeldTitle:
                 if not absent and stage=='Removal': raise RuntimeError('Removal title missing')
                 continue
             if stage!='Removal': raise RuntimeError('Title location not unique')
-            if absent: raise DeletionIncomplete('Arr file removal has not finished')
+            if absent:
+                # Arr has removed the title. Leftover metadata (for example Jellyfin's .chapters
+                # images) with no video does not mean the deletion is unfinished.
+                if not self._metadata_only(fd): raise DeletionIncomplete('Arr file removal has not finished')
+                continue
             if not stat.S_ISDIR(info.st_mode) or identity and [info.st_dev,info.st_ino]!=identity:
                 raise RuntimeError('Removal title replaced')
             title_fd=os.open(self.req.title,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
@@ -207,7 +219,10 @@ def _review(session,read_absence,read_record=None):
         raise RuntimeError('Deletion journal changed')
     before=deepcopy(session.state)
     with HeldTitle(session,req) as held:
-        if {s:list(x[2]) for s,x in held.roots.items()}!=details['stage_identities']:
+        # Compare inodes only: NFS device numbers change when a pod restarts or remounts,
+        # which made every interrupted deletion unreviewable after an image rollout.
+        if ({s:x[2][1] for s,x in held.roots.items()}
+                !={s:list(i)[1] for s,i in details['stage_identities'].items()}):
             raise RuntimeError('Deletion stage identity changed')
         outcomes=[]
         for _ in range(2):

@@ -8,14 +8,69 @@ checks before a move.
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from pathlib import PurePosixPath
 
 from app.jellyfin_signals import review_jellyfin_observation
+from app.protected_titles import ProtectionUnavailable, is_protected
 
 PAGE_SIZE = 100
 FIELDS = ("played", "favorite", "disliked", "keep", "keep_all", "protected")
 DEFAULT_TAG_NAMES = {"keep": "keep", "disliked": "not-at-all",
                      "keep_all": "keep-all-seasons", "protected": "keep-forever"}
+
+
+# Messages raised below are fixed text. Only these may appear in diagnostics, never raw service output.
+KNOWN_FAILURES = frozenset({
+    "Users response missing or empty", "Invalid or duplicate users", "Pagination metadata missing",
+    "Jellyfin page offset mismatch", "Jellyfin result count changed during pagination",
+    "Incomplete Jellyfin page", "Invalid Jellyfin item", "Missing or inconsistent Jellyfin item fields",
+    "Unexpected Jellyfin media type"})
+
+
+def safe_failure(error):
+    """Describe a failure using only its type and a fixed, known message."""
+    name = type(error).__name__
+    message = str(error)
+    if isinstance(error, ValueError) and message in KNOWN_FAILURES:
+        return f"{name}: {message}"
+    if name == "ScheduledTransportError" and re.fullmatch(r"[a-z_]{1,48}", message):
+        return f"{name}: {message}"
+    return name
+
+
+def _lacks_library_access(policy, library_id):
+    """True only when Jellyfin's own policy clearly shuts this user out of the library."""
+    if not isinstance(policy, dict) or type(policy.get("EnableAllFolders")) is not bool:
+        return False
+    if policy["EnableAllFolders"]:
+        blocked = policy.get("BlockedMediaFolders")
+        return isinstance(blocked, list) and library_id in blocked
+    enabled = policy.get("EnabledFolders")
+    return isinstance(enabled, list) and library_id not in enabled
+
+
+def _users_without_access(fetch, users, missing, path):
+    """Users missing from the results whose Jellyfin policy gives them no access to the title's library."""
+    folders = fetch("/Library/VirtualFolders", None)
+    if not isinstance(folders, list):
+        return set()
+    owners = []
+    for folder in folders:
+        if not isinstance(folder, dict) or not isinstance(folder.get("ItemId"), str) or not folder["ItemId"]:
+            continue
+        for location in folder.get("Locations") or ():
+            if isinstance(location, str) and location.startswith("/") and path.startswith(location.rstrip("/") + "/"):
+                owners.append((len(location), folder["ItemId"]))
+    if not owners:
+        return set()
+    longest = max(length for length, _ in owners)
+    library_ids = {library_id for length, library_id in owners if length == longest}
+    if len(library_ids) != 1:
+        return set()
+    library_id = next(iter(library_ids))
+    return {user["Id"] for user in users
+            if user.get("Id") in missing and _lacks_library_access(user.get("Policy"), library_id)}
 
 
 def validated_tag_names(tag_names=None):
@@ -32,7 +87,8 @@ def validated_tag_names(tag_names=None):
 
 
 def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
-                              page_size=PAGE_SIZE, tag_names=None, excluded_series_path=None):
+                              page_size=PAGE_SIZE, tag_names=None, excluded_series_path=None,
+                              ignore_users_without_library_access=False):
     if (jellyfin_type not in ("Movie", "Series") or not isinstance(folder, str)
             or not folder or folder in (".", "..") or "/" in folder or chr(92) in folder):
         raise ValueError("Movie/Series and single folder name required")
@@ -47,6 +103,7 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
             or PurePosixPath(excluded_series_path).name != folder):
         raise ValueError('Exact staged series path required')
     blockers = []
+    failure = None
     matched = []
     near_match = False
     try:
@@ -124,16 +181,33 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
         # Block the action if the request fails or the response is invalid.
         blockers.append("jellyfin_collection_incomplete")
         blockers.append(type(exc).__name__)
+        failure = safe_failure(exc)
     if not matched:
         blockers.append("jellyfin_title_unmatched")
     if matched:
-        if {uid for uid, *_ in matched} != set(ids):
+        covered = {uid for uid, *_ in matched}
+        if covered != set(ids) and ignore_users_without_library_access is True:
+            # Opt-in: a user whose Jellyfin policy denies the title's library cannot see it, so do not require it.
+            try:
+                paths = {path for _, _, path, _, _ in matched}
+                if len(paths) == 1:
+                    covered |= _users_without_access(fetch, users, set(ids) - covered, next(iter(paths)))
+            except Exception:
+                pass  # Any doubt keeps the full coverage requirement.
+        if covered != set(ids):
             blockers.append("jellyfin_title_user_coverage_incomplete")
         # The same Jellyfin item may appear for several users. Different
         # item IDs or paths are ambiguous, even when the folder names match.
         identities = {(item_id, path) for _, item_id, path, _, _ in matched}
         if len(identities) != 1:
             blockers.append("jellyfin_title_ambiguous")
+    # A title on the auditor's own protection list is treated like one tagged keep-forever. An unreadable
+    # list blocks the title: nothing may move or be deleted when protection cannot be known.
+    locally_protected = False
+    try:
+        locally_protected = is_protected(media_key)
+    except ProtectionUnavailable:
+        blockers.append("local_protection_unavailable")
     signals = {name: False for name in FIELDS}
     observed_tags = set()
     if not blockers:
@@ -148,6 +222,9 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
             signals["keep"] |= keep_all_tv
             signals["keep_all"] |= tag_names["keep_all"] in normalized or keep_all_tv
             signals["protected"] |= tag_names["protected"] in normalized
+        if locally_protected:
+            signals["protected"] = True
+            observed_tags.add(tag_names["protected"].lower())
         if signals["protected"]:
             signals["keep_all"] = True
     absence_verified = blockers == ['jellyfin_title_unmatched'] and not near_match
@@ -159,10 +236,12 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
     contract = review_jellyfin_observation(
         observation=observation, media_key=media_key, now=now)
     return {
+        **({"failure": failure} if failure else {}),
         "status": "blocked" if blockers or contract["blockers"] else "shape_valid_untrusted",
         "blockers": blockers + contract["blockers"],
         "signals": contract["signals"] if not blockers else None,
         "observed_tags": tuple(sorted(observed_tags)) if not blockers else None,
+        "locally_protected": locally_protected,
         "identity": (matched[0][1], matched[0][2]) if not blockers else None,
         "absence_verified": absence_verified,
         "authorization": "not_authorized",

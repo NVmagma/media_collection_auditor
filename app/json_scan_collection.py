@@ -11,7 +11,8 @@ import math
 
 from app.json_lifecycle_plan import LibraryObservation, TitleObservation, plan_scan
 from app.arr_catalog import ArrCatalogGET, catalog_paths_by_folder
-from app.jellyfin_collection import collect_title_observation, validated_tag_names
+from app.jellyfin_collection import collect_title_observation, safe_failure, validated_tag_names
+from app.protected_titles import protected_pairs
 from app.jellyfin_scan_cache import _ScanCatalog
 from app.filesystem_paths import _canonical
 from app.jellyfin_transport import ScheduledJellyfinGET
@@ -88,10 +89,13 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
     for inventory, preliminary in zip(inventories,prelim,strict=True):
         check_deadline()
         jf_complete = arr_complete = False
+        jf_failure = arr_failure = None
         signals = {}
         absence = {}
         catalog = {}
         emit('jellyfin',checked=checked,total=total_titles,library=inventory.library)
+        if not inventory.complete or not inventory.titles:
+            jf_failure = 'inventory_incomplete' if not inventory.complete else 'no_titles'
         if inventory.complete and inventory.titles:
             try:
                 fetch = jellyfin_factory(base_url=settings.get('JELLYFIN_HOST_URL',''),
@@ -114,7 +118,8 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                             season_args['excluded_series_path'] = str(season_holding_root(settings) / title.folder)
                     result = collect_title_observation(fetch=cached,
                         jellyfin_type='Series' if is_tv_library(inventory.library, inventory.media_type) else 'Movie',
-                        folder=title.folder,media_key=initial.media_key,now=now,tag_names=tags,**season_args)
+                        folder=title.folder,media_key=initial.media_key,now=now,tag_names=tags,
+                        ignore_users_without_library_access=settings.get('JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS','false')=='true',**season_args)
                     if (supports_season_retention(inventory.library, inventory.media_type) and season_enabled
                             and result['status'] == 'shape_valid_untrusted'
                             and (season_args or 'one-season' in (result.get('observed_tags') or ()))):
@@ -128,14 +133,18 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                                 season_titles.add(title.folder)
                     if 'jellyfin_collection_incomplete' in result['blockers']:
                         jf_complete = False
+                        jf_failure = result.get('failure') or 'jellyfin_collection_incomplete'
                         break
                     checked+=1
                     emit('jellyfin',checked=checked,total=total_titles,library=inventory.library)
                     absence[initial.media_key] = result.get('absence_verified') is True
                     signals[initial.media_key] = result['signals'] if result['status'] == 'shape_valid_untrusted' else None
+                if jf_complete and not jf_checked:
+                    jf_failure = 'no_title_checked'
                 jf_complete = jf_complete and jf_checked
-            except Exception:
-                jf_complete = False  # Keep only the fixed status, not the service response or raw error.
+            except Exception as exc:
+                jf_complete = False  # Keep only a fixed description, not the service response or raw error.
+                jf_failure = safe_failure(exc)
             check_deadline()
             emit('arr',checked=checked,total=total_titles,library=inventory.library)
             try:
@@ -143,8 +152,9 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                 catalog = catalog_paths_by_folder(arr_factory(service=service,
                     base_url=settings.get(prefix+'_URL',''),token=settings.get(prefix+'_API_KEY','')))
                 arr_complete = True
-            except Exception:
+            except Exception as exc:
                 arr_complete = False
+                arr_failure = safe_failure(exc)
             check_deadline()
         titles = []
         for title, initial in zip(inventory.titles,preliminary.titles,strict=True):
@@ -159,14 +169,16 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                 absence.get(initial.media_key,False)))
         observations.append(LibraryObservation(inventory.library,jf_complete,arr_complete,tuple(titles),inventory.media_type))
         collection_status.append({'library':inventory.library,'inventory_complete':inventory.complete,
-            'jellyfin_complete':jf_complete,'arr_complete':arr_complete,'titles':len(titles) if inventory.complete else None})
+            'jellyfin_complete':jf_complete,'arr_complete':arr_complete,
+            'jellyfin_failure':None if jf_complete else jf_failure,'arr_failure':None if arr_complete else arr_failure,'titles':len(titles) if inventory.complete else None})
     check_deadline()
     emit('planning',checked=checked,total=total_titles)
     result = plan_scan(snapshot=snapshot,libraries=observations,now=now,
         maximum_titles=maximum_titles,favorites_trigger_keep=favorites == 'true',
         per_library_action_limit=per_library_limit,
         deletion_enabled=settings.get('ALLOW_PERMANENT_DELETE','false') == 'true' and
-            settings.get('REMOVAL_DELETION_CONSENT') == 'arr-removal-v1')
+            settings.get('REMOVAL_DELETION_CONSENT') == 'arr-removal-v1',
+        protected_titles=protected_pairs())  # An unreadable protection list stops the scan rather than being ignored.
     return {**result,'library_status':tuple(collection_status),
         'inventory_independently_verified':False,'freshness_verified':False,
         'season_titles':tuple(sorted(season_titles, key=lambda title: (title.casefold(), title)))}

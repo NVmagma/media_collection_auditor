@@ -16,7 +16,7 @@
     <div class="dashboard-status">
     <section class="hero">
       <div class="scheduler-label">Daily schedule and manual scans</div>
-      <strong>{{ "Live · up to five actions per library per scan · 60-minute cooldown" if run.get("execution_mode")=="scheduled_live_moves" else "Preview · media changes disabled" }} · {{ 'Removal deletion enabled: one title per library' if run.get('permanent_deletion_authorized') else 'permanent deletion disabled' }}</strong>
+      <strong>{{ "Live · up to five actions per library per scan · 15-minute cooldown" if run.get("execution_mode")=="scheduled_live_moves" else "Preview · media changes disabled" }} · {{ 'Removal deletion enabled: one title per library' if run.get('permanent_deletion_authorized') else 'permanent deletion disabled' }}</strong>
       {% if viewer.admin %}{% set manual_preview = run.get("execution_mode") == "scheduled_preview" %}{% set manual_live = run.get("execution_mode") == "scheduled_live_moves" %}{% if run.get("worker_mode") == "json_serialized" and run.get("execution_blocked") %}<a href="/operation-recovery">Review retained operation</a>{% endif %}<div class="run-controls"><button id="run-now" type="button" data-preview="{{ 'true' if manual_preview else 'false' }}" data-action-limit="{{ run.get('maximum_actions',1) }}" data-library-limit="{{ run.get('per_library_action_limit',1) }}" data-orphan-cleanup="{{ 'true' if run.get('orphan_cleanup_enabled') else 'false' }}" data-deletion="{{ 'true' if run.get('permanent_deletion_authorized') else 'false' }}" data-live="{{ 'true' if manual_live else 'false' }}" {% if run.get("running") or run.get("queued") %}disabled{% endif %}>{% if manual_preview %}Run Preview Now{% elif manual_live %}Run Live Scan Now{% else %}Run Now{% endif %}</button><span id="run-result" role="status" aria-live="polite">{% if manual_preview %}Read-only scan; daily schedule unchanged.{% elif manual_live %}{% if run.get('per_library_action_limit') == 5 %}Up to five Movie and five TV actions per scan; at least{% elif run.get('maximum_actions') == 2 %}One Movie and one TV action per scan; at least{% else %}One action per scan; at least{% endif %} 60 minutes between live scans. {{ 'Removal deletion enabled: up to one title per library can be deleted.' if run.get('permanent_deletion_authorized') else 'Permanent deletion disabled.' }}{% else %}Administrator access required.{% endif %}</span></div>{% endif %}
     </section>
     <section class="cards run-cards" data-workspace-context="Overview">
@@ -100,11 +100,23 @@
         <p class="muted">Read-only comparison of media folders, tracking timestamps, and pending Arr updates. A newly moved title may appear here until the next audit.</p>
         {% if health_issues %}
         <ul>{% for issue in health_issues %}
-          <li><strong>{{ issue.library }} · {{ issue.title }}</strong>: {{ issue.detail }}</li>
+          <li><strong>{{ issue.library }} · {{ issue.title }}</strong>: {{ issue.detail }}
+          {% if viewer.admin and issue.forget_stage and forget_csrf %}<button type="button" class="forget-missing" data-library="{{ issue.library }}" data-title="{{ issue.title }}" data-stage="{{ issue.forget_stage }}" data-csrf="{{ forget_csrf }}">Forget this record</button>{% endif %}</li>
         {% endfor %}</ul>
         {% else %}<p class="muted">No discrepancies found in readable directories.</p>{% endif %}
       </details>
       {% if viewer.admin %}<p><a href="/tracking-review">Browse individual tracking mismatches</a></p>{% endif %}
+      <script>
+      document.addEventListener('click', async function (event) {
+        var b = event.target.closest('.forget-missing'); if (!b) return;
+        if (!confirm('Forget the tracking record for "' + b.dataset.title + '" (' + b.dataset.stage + ')? No media is touched; the record is only removed from tracking.')) return;
+        b.disabled = true;
+        var r = await fetch('/api/forget-missing', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({csrf: b.dataset.csrf, library: b.dataset.library, title: b.dataset.title, stage: b.dataset.stage})});
+        var d = await r.json().catch(function () { return {}; });
+        if (d.ok) location.reload(); else { alert(d.message || 'Could not forget the record.'); b.disabled = false; }
+      });
+      </script>
       <details class="clock-coverage" id="clock-coverage" open>
         <summary>Saved date coverage · {{ clock_coverage.missing_dates }} folders without a stage date · {{ clock_coverage.records_without_stage_folder }} records without a matching stage folder{% if not clock_coverage.complete %} · incomplete{% endif %}</summary>
         <p class="muted">These are observed tracking gaps. Missing dates remain untracked; folder dates and dates from other stages are not substituted. Records without a matching stage folder need review, not automatic removal.</p>

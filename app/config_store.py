@@ -8,7 +8,7 @@ FIELDS = {
     "Connections": ["JELLYFIN_HOST_URL", "JELLYFIN_API_TOKEN", "RADARR_URL", "RADARR_API_KEY", "SONARR_URL", "SONARR_API_KEY"],
     "Libraries": ["ENABLE_MOVIES", "ENABLE_TV", "MEDIA_PATH", "MEDIA_LIBRARIES", "DISLIKE_TAG", "PROTECT_TAG", "KEEP_TAG", "FAVORITES_TRIGGER_KEEP", "JELLYFIN_REFRESH_AFTER_AUDIT", "TV_NEW_EPISODES_RESET_CLOCK", "ENABLE_TV_SEASON_RETENTION", "ENABLE_SEASON_PRUNING", "KEEP_ALL_SEASONS_TAG", "SEASON_PRUNE_GRACE_DAYS", "SEASON_PRUNE_AFTER_NEW_SEASON_DAYS"],
     "Lifecycle": ["MOVIE_WAIT_DAYS", "TV_WAIT_DAYS", "HOLDING_DAYS", "REMOVAL_DAYS", "RUN_INTERVAL_HOURS", "DAILY_RUN_TIME", "DAILY_RUN_TIMEZONE"],
-    "Safety": ["ALLOW_TV_SEASON_DELETE", "ORPHAN_CLEANUP_ENABLED", "ALLOW_PERMANENT_DELETE", "DRY_RUN", "MAX_ACTIONS_PER_RUN", "ALLOW_FILESYSTEM_DELETE", "ALLOW_CROSS_FILESYSTEM_MOVES"],
+    "Safety": ["ALLOW_TV_SEASON_DELETE", "ORPHAN_CLEANUP_ENABLED", "ALLOW_PERMANENT_DELETE", "DRY_RUN", "MAX_ACTIONS_PER_RUN", "ALLOW_FILESYSTEM_DELETE", "ALLOW_CROSS_FILESYSTEM_MOVES", "ALLOW_NFS_DIRECTORY_RENAME", "JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS"],
     "Notifications": ["NOTIFY_DISCORD_WEBHOOK_URL", "NOTIFY_NTFY_URL", "NOTIFY_NTFY_TOKEN", "NOTIFY_WEBHOOK_URL", "NOTIFY_ON_DRY_RUN", "NOTIFY_OPERATIONAL_FAILURES", "NOTIFY_LEAVING_SOON_DIGEST"],
 }
 FIELDS['Paths'] = [prefix+'_'+stage+'_PATH' for prefix in ('RADARR','SONARR')
@@ -16,7 +16,7 @@ FIELDS['Paths'] = [prefix+'_'+stage+'_PATH' for prefix in ('RADARR','SONARR')
 FIELDS['Paths'] += [prefix+'_APP_'+stage+'_PATH' for prefix in ('RADARR','SONARR')
                     for stage in ('HOLDING','KEEP','REMOVAL')]
 FIELDS['Paths'] += ['TV_SEASON_HOLDING_PATH']
-FIELDS['Integrations'] = ['INTEGRATION_API_TOKEN','INTEGRATION_API_TITLE_DETAILS',
+FIELDS['Integrations'] = ['INTEGRATION_API_TOKEN','ACTION_API_TOKEN','INTEGRATION_API_TITLE_DETAILS',
     'INTEGRATION_API_MEDIA','INTEGRATION_API_COVERAGE','JELLYFIN_PUBLIC_URL',
     'INTEGRATION_API_BACKUP_DIRECTORY','INTEGRATION_API_BACKUP_IDENTITY',
     'INTEGRATION_API_BACKUP_FINGERPRINT']
@@ -32,9 +32,9 @@ FLOATS = {"RUN_INTERVAL_HOURS"}
 MINIMUM_ONE = {"HOLDING_DAYS", "REMOVAL_DAYS"}
 DEFAULTS = {"ALLOW_TV_SEASON_DELETE":"false", "ENABLE_TV_SEASON_RETENTION":"false", "ORPHAN_CLEANUP_ENABLED":"false", "ALLOW_PERMANENT_DELETE":"false","DRY_RUN":"true","ENABLE_MOVIES":"true","ENABLE_TV":"false","MOVIE_WAIT_DAYS":"30","TV_WAIT_DAYS":"60","HOLDING_DAYS":"7","REMOVAL_DAYS":"7","RUN_INTERVAL_HOURS":"0","MAX_ACTIONS_PER_RUN":"10","DISLIKE_TAG":"not-at-all","PROTECT_TAG":"keep-forever","KEEP_TAG":"keep","FAVORITES_TRIGGER_KEEP":"true","JELLYFIN_REFRESH_AFTER_AUDIT":"false","TV_NEW_EPISODES_RESET_CLOCK":"true","ENABLE_SEASON_PRUNING":"false","KEEP_ALL_SEASONS_TAG":"keep-all-seasons","SEASON_PRUNE_GRACE_DAYS":"30","SEASON_PRUNE_AFTER_NEW_SEASON_DAYS":"7","NOTIFY_ON_DRY_RUN":"false","NOTIFY_OPERATIONAL_FAILURES":"false","NOTIFY_LEAVING_SOON_DIGEST":"true","ALLOW_FILESYSTEM_DELETE":"false","ALLOW_CROSS_FILESYSTEM_MOVES":"false","MEDIA_PATH":"/media","MEDIA_LIBRARIES":""}
 
-SECRETS.add('INTEGRATION_API_TOKEN')
-BOOLS.update(('INTEGRATION_API_TITLE_DETAILS','INTEGRATION_API_MEDIA','INTEGRATION_API_COVERAGE','WEB_SECURE_COOKIE'))
-DEFAULTS.update({key:'false' for key in ('INTEGRATION_API_TITLE_DETAILS','INTEGRATION_API_MEDIA','INTEGRATION_API_COVERAGE','WEB_SECURE_COOKIE')})
+SECRETS.update(('INTEGRATION_API_TOKEN','ACTION_API_TOKEN'))
+BOOLS.update(('JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS','ALLOW_NFS_DIRECTORY_RENAME','INTEGRATION_API_TITLE_DETAILS','INTEGRATION_API_MEDIA','INTEGRATION_API_COVERAGE','WEB_SECURE_COOKIE'))
+DEFAULTS.update({key:'false' for key in ('JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS','ALLOW_NFS_DIRECTORY_RENAME','INTEGRATION_API_TITLE_DETAILS','INTEGRATION_API_MEDIA','INTEGRATION_API_COVERAGE','WEB_SECURE_COOKIE')})
 
 # Save Docker's original values before the worker applies saved settings. If an
 # override is removed, fall back to these original values.
@@ -83,10 +83,10 @@ def validate(key, value):
             raise ValueError(f"{key}: URL must start with http:// or https://")
     if key == "MEDIA_PATH" and not value.startswith("/"):
         raise ValueError("MEDIA_PATH must be an absolute container path")
-    if key == 'INTEGRATION_API_TOKEN' and value:
+    if key in ('INTEGRATION_API_TOKEN', 'ACTION_API_TOKEN') and value:
         import re
         if not re.fullmatch(r'[A-Za-z0-9_-]{32,256}', value):
-            raise ValueError('Integration token must contain 32–256 URL-safe characters')
+            raise ValueError('API token must contain 32–256 URL-safe characters')
     if key.endswith('_PATH') and value:
         from app.filesystem_paths import _canonical
         try: _canonical(value)
@@ -109,7 +109,7 @@ FIELD_HELP = {
   "ALLOW_TV_SEASON_DELETE": ["Permanently Delete Expired TV Seasons", "Default off. Delete eligible older seasons only after their Leaving Soon grace period and fresh protection checks."],
   "ENABLE_TV_SEASON_RETENTION": ["Stage Older TV Seasons", "Opt in to one-season staging and keep-all restoration. Requires a separate writable season Holding directory on the same media filesystem."],
   "ORPHAN_CLEANUP_ENABLED": ["Quarantine Orphan Metadata Folders", "Default off. After 24 hours of unchanged observations, quarantine known sidecars only when no video exists and fresh Arr/Jellyfin checks confirm absence. Keep and unknown files are preserved; nothing is permanently deleted."],
-  "DAILY_RUN_TIME": ["Daily Scan Time", "Daily start in HH:MM. Manual scans share the one-hour cooldown; overlapping scans are blocked."],
+  "DAILY_RUN_TIME": ["Daily Scan Time", "Daily start in HH:MM. Manual scans share the 15-minute cooldown; overlapping scans are blocked."],
   "DAILY_RUN_TIMEZONE": ["Scan Time Zone", "IANA time zone for daily scans and lifecycle dates, such as America/Los_Angeles."],
   "JELLYFIN_REFRESH_AFTER_AUDIT": ["Refresh Jellyfin After Audit", "Request a Jellyfin library scan once after an audit that successfully moved media. Disabled for dry runs and audits with no moves."],
   "JELLYFIN_HOST_URL": [
@@ -219,6 +219,14 @@ FIELD_HELP = {
     "Allow Cross-Filesystem Moves",
     "Permit slower copy-and-delete moves between mounts."
   ],
+  "JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS": [
+    "Ignore Jellyfin Users Without Library Access",
+    "Default off. Normally every Jellyfin user must be able to see a title before it can move or be deleted, so no user's favorite or watched state is missed. Enable this to skip only users whom Jellyfin's own settings deny access to the title's library. Their saved favorites or watched marks for that title are then not considered."
+  ],
+  "ALLOW_NFS_DIRECTORY_RENAME": [
+    "Allow Folder Moves on NFS",
+    "Default off. NFS cannot refuse to overwrite during a rename, so moves stop on NFS mounts. Enable this to rename a folder after checking the destination is absent. Folders only; a folder with contents is never replaced."
+  ],
   "NOTIFY_DISCORD_WEBHOOK_URL": [
     "Discord Webhook",
     "Discord channel webhook for audit notifications."
@@ -255,6 +263,7 @@ for _key in FIELDS['Paths']:
         'Optional absolute container path. Leave blank for the standard /media layout. Arr aliases must match the path used by that service.')
 FIELD_HELP.update({
     'INTEGRATION_API_TOKEN': ('Read-only API Token','Enter a private random URL-safe token, 32–256 characters. Blank keeps the current token; use Disable API below to revoke it.'),
+    'ACTION_API_TOKEN': ('Action API Token','Optional separate token that lets an assistant create action requests. It cannot read data, and the read-only token cannot create requests. Live scans and record removals still wait for an administrator to approve them in Action requests. Must differ from the read-only token. Blank keeps the current token; use Disable API below to revoke it.'),
     'INTEGRATION_API_TITLE_DETAILS': ('API Title Lists','Allow read-only widgets to list tracked titles.'),
     'INTEGRATION_API_MEDIA': ('API Artwork Links','Allow widgets to include Jellyfin artwork and title links.'),
     'INTEGRATION_API_COVERAGE': ('API Coverage','Allow aggregate local folder and clock coverage reads.'),
