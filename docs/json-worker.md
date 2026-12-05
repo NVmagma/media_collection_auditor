@@ -133,3 +133,7 @@ move or deletion.
 ## Forgetting a tracking record with no folder
 
 The Review screen's Collection health list shows "tracking record has no matching folder" for titles whose folder was deleted or renamed outside the auditor. Administrators get a **Forget this record** button on those rows. It removes only that stage's saved record. It never touches media, Radarr, Sonarr or Jellyfin, and it refuses (changing nothing) when Dry Run is on, an operation is pending, a lifecycle directory cannot be read, the record is gone, or a folder with that name (case-insensitive) exists in any stage directory. `.mk3d` files now count as video, so folders holding them are no longer reported as having no video.
+
+## Deletion with leftover metadata
+
+After Arr confirms a title is gone, a Removal folder that still holds only metadata (for example Jellyfin's `.chapters` images, `.nfo`, subtitles or posters, with no video) counts as a finished deletion. The auditor never deletes those leftovers itself; orphan cleanup handles them later. Any other leftover file keeps the deletion pending for review. When a recovery review fails, the page now states the reason for a fixed set of known causes, such as "Arr no longer has the title, but its folder still holds files other than metadata".
