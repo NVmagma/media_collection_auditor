@@ -23,6 +23,14 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 
 1. Improve visibility of season actions skipped during preflight, including mount
    mismatches, episode monitoring overrides, and incomplete service observations.
+   **Partially addressed:** `apply_season_plans` now records skipped season
+   actions in `skipped_season_actions` (scan history `skipped_season_actions`)
+   with stable reasons (`season_plan_blocked`, `no_season_choices`,
+   `season_preflight_error`) plus `error_type`/app-internal `failure_sites`
+   only — no exception message or private path — and **no change to what
+   moves/deletes**; journal safety and session re-verification unchanged.
+   Still open: clearer mount-mismatch / episode-monitoring-override /
+   incomplete-observation sub-reasons and per-season preview rows.
 2. Add clearer preview and integration/API representation of individual staged
    seasons. Current title-list widgets expose whole-title Holding records.
 3. Expand interruption recovery for season deletion; it currently requires manual review.

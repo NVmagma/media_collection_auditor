@@ -2,6 +2,7 @@
 import os
 from time import monotonic
 
+from app.failure_diagnostics import failure_details
 from app.filesystem_paths import _open_directory
 from app.json_scan_control import KEY
 from app.sonarr_season_monitoring import SonarrSeasonMonitoring
@@ -12,7 +13,21 @@ from app.tv_season_policy import ARCHIVE
 from app.tv_season_review import inspect_show
 
 
-def apply_season_plans(attempt, *, titles, slots, settings, read_settings, completed, deleted, now):
+def _record_skipped(skipped, title, *, season, reason, error=None):
+    """Visibility only: note a skipped season action without changing what moves/deletes.
+
+    No exception messages or private paths are stored; failure_details keeps only
+    error_type + app-internal failure sites.
+    """
+    if skipped is None:
+        return
+    entry = {'title': title, 'season': season if type(season) is int else None, 'reason': reason}
+    if error is not None:
+        entry.update(failure_details(error, 'tv_season_retention'))
+    skipped.append(entry)
+
+
+def apply_season_plans(attempt, *, titles, slots, settings, read_settings, completed, deleted, now, skipped=None):
     session = attempt.session
     archive = session.state.get(ARCHIVE, {})
     staged_titles = {key.split('/')[1] for key in archive if key.count('/') == 2}
@@ -29,6 +44,7 @@ def apply_season_plans(attempt, *, titles, slots, settings, read_settings, compl
         if slots <= 0 or monotonic() >= deadline:
             break
         verify_settings()
+        season = None
         try:
             initial = inspect_show(title, read_settings, lambda: session.state)
             plan = initial['plan']
@@ -40,7 +56,12 @@ def apply_season_plans(attempt, *, titles, slots, settings, read_settings, compl
             ]
             deleting = bool(expired) and not plan.restore
             choices = plan.restore or (tuple(sorted(expired)) if deleting else plan.stage)
-            if plan.blocked or not choices:
+            if plan.blocked:
+                # e.g. incomplete service observations or a season present in both stages
+                _record_skipped(skipped, title, season=None, reason='season_plan_blocked')
+                continue
+            if not choices:
+                _record_skipped(skipped, title, season=None, reason='no_season_choices')
                 continue
             restore = bool(plan.restore)
             season = choices[0]
@@ -81,10 +102,12 @@ def apply_season_plans(attempt, *, titles, slots, settings, read_settings, compl
             move_season(attempt, title=title, season=season, name=folders[season]['name'],
                         active_parent=str(initial['active_parent']), holding_parent=str(holding),
                         restore=restore, read_plan=read_plan, monitoring=monitor)
-        except (OSError, ValueError, RuntimeError):
+        except (OSError, ValueError, RuntimeError) as error:
             session.verify()
             if session.state[KEY]['journal'] is not None:
                 raise
+            # visibility only; behavior unchanged (session already re-verified; journal checked first)
+            _record_skipped(skipped, title, season=season, reason='season_preflight_error', error=error)
             continue
         completed.append({'title': title, 'season': season, 'restored': restore})
         slots -= 1

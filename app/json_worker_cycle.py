@@ -193,7 +193,8 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
     with scan_attempt(store,now=now,trigger=trigger) as attempt:
         report=evidence
         report.update(execution_mode='live',scanned_titles=None,decisions=(),
-                completed_moves=[],completed_deletions=[],completed_quarantines=[],completed_season_moves=[],completed_season_deletions=[],discovery_changes=None,failure_stage=None)
+                completed_moves=[],completed_deletions=[],completed_quarantines=[],completed_season_moves=[],completed_season_deletions=[],discovery_changes=None,failure_stage=None,
+                skipped_season_actions=[])
         phase='collection'
         try:
             plan=collect(attempt.session,settings=values,now=local_now)
@@ -267,7 +268,8 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
                 apply_season_plans(attempt, titles=plan['season_titles'],
                     slots=min(limit - len(completed_actions), 5 - tv_used), settings=values,
                     read_settings=lambda: validate_policy(settings_snapshot())[0],
-                    completed=report['completed_season_moves'], deleted=report['completed_season_deletions'], now=now)
+                    completed=report['completed_season_moves'], deleted=report['completed_season_deletions'], now=now,
+                    skipped=report['skipped_season_actions'])
             attempt.finish(result='completed')
             report['result']='completed'
         except Exception as error:
