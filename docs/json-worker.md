@@ -145,3 +145,7 @@ Recovery of an interrupted deletion compares stage directories by inode only. NF
 The dashboard (`/`) and Review (`/review`) pages send a `Server-Timing` header and write a `Dashboard timing:` log line with the time spent in each part (`state`, `inventory`, `health`, `clocks`, `metadata_check`, `jellyfin_signals`, `decisions`, `history`, `render`). In browser dev tools, open the Network tab and the request's Timing panel to read it.
 
 Jellyfin tags and favorites on these pages are refreshed in a background thread, so a page never waits for Jellyfin once a value exists. A value under 60 seconds old is used directly, one under 15 minutes old is shown while a refresh runs, and anything older (or a failed refresh) shows as unknown. The refresh asks Jellyfin for one library-wide list per media type plus each user's favorites, instead of the whole library for every user. These values are display only; scans and deletion use their own Jellyfin checks. The check that hides metadata-only folders is reused for 10 minutes while a folder is unchanged.
+
+## Sign-in checks against Jellyfin
+
+A signed-in Jellyfin user is verified against Jellyfin's `/Users/Me`. A good answer is reused for 30 seconds (a refusal for 5), so a page and its background polls make one Jellyfin request, not one each. A user who is disabled or loses administrator rights in Jellyfin loses access within about 30 seconds. Signing out clears the saved check. Local administrator sign-in does not call Jellyfin.

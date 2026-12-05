@@ -2,6 +2,7 @@
 import os
 import secrets
 import threading
+import time
 from pathlib import Path
 import requests
 from flask import session
@@ -20,7 +21,10 @@ def store_token(token, user_id):
 
 def discard_token(handle):
     with _TOKEN_LOCK:
-        _TOKENS.pop(handle, None)
+        entry = _TOKENS.pop(handle, None)
+    if entry:
+        with _VERIFIED_LOCK:
+            _VERIFIED.pop(entry, None)  # A signed-out session must be checked again.
 
 
 KEY_FILE = Path(os.environ.get("WEB_SESSION_KEY_FILE", "/app/logs/web_session.key"))
@@ -87,7 +91,31 @@ def jellyfin_login(username, password):
         return None, "Jellyfin returned an unexpected authentication response."
 
 
+# Every page and every background poll checks the signed-in Jellyfin user. Asking Jellyfin each time put a
+# network round trip in front of every request, so a good answer is reused for a short time. A disabled
+# or demoted account therefore loses access within VERIFY_TTL seconds, not instantly.
+VERIFY_TTL = 30
+VERIFY_FAILURE_TTL = 5
+_VERIFIED = {}
+_VERIFIED_LOCK = threading.Lock()
+
+
 def verify_user(token, user_id):
+    key = (token, user_id)
+    now = time.monotonic()
+    with _VERIFIED_LOCK:
+        hit = _VERIFIED.get(key)
+    if hit and now < hit[0]:
+        return dict(hit[1]) if hit[1] else None
+    result = _verify_user_with_jellyfin(token, user_id)
+    with _VERIFIED_LOCK:
+        if len(_VERIFIED) > 500:
+            _VERIFIED.clear()
+        _VERIFIED[key] = (time.monotonic() + (VERIFY_TTL if result else VERIFY_FAILURE_TTL), result)
+    return dict(result) if result else None
+
+
+def _verify_user_with_jellyfin(token, user_id):
     try:
         response = requests.get(jellyfin_base() + "/Users/Me",
                                 headers=jellyfin_headers(token),
