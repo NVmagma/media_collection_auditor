@@ -41,6 +41,14 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
    `tv_season_review` read-only per-show preview; per-season preview rows in
    scan/title lists still open.
 3. Expand interruption recovery for season deletion; it currently requires manual review.
+   **Partially addressed:** read-only `tv_season_deletion_review(store)`
+   (`app/tv_season_recovery`) inspects an interrupted `tv_season_delete`
+   journal (`key`, season, isolation folder, `phase`), verifies session,
+   **never re-deletes / never purges `.season-delete-*` / never clears the
+   journal / never writes**, no private paths/secrets, returns
+   `manual_review`. `recover_season` still handles `tv_season_move`, not
+   season deletion. Automatic season-deletion recovery remains out of scope
+   (manual review; **hard-to-undo**); no change to `delete_season` safeguards.
 4. Continue validating backup recovery, notification delivery, and scheduled/manual
    operations across supported deployment layouts.
 5. Extend first-run and upgrade coverage for the template-only Unraid deployment.
