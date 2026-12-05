@@ -109,3 +109,7 @@ reappeared or an operation is pending. Pending requests expire after 12 hours, a
 once and at most 30 can be made per hour. Every request and decision is appended to
 `action_audit.jsonl` in the Auditor Logs mount (kind, parameters, who acted and a result code; never
 tokens or notes). To revoke an assistant's access, clear the Action API token or tick **Disable API**; protections it added remain until an administrator removes them.
+
+## Confirming which build is running
+
+`get_readiness` (and `GET /api/v1/readiness`) include `build.revision`, `build.short` and `build.candidate_tag`. The revision is the git commit the image was built from, so it matches the `json-candidate-<revision>` tag published by candidate acceptance. Images built before this field existed report `null`.

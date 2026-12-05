@@ -219,7 +219,10 @@ def _review(session,read_absence,read_record=None):
         raise RuntimeError('Deletion journal changed')
     before=deepcopy(session.state)
     with HeldTitle(session,req) as held:
-        if {s:list(x[2]) for s,x in held.roots.items()}!=details['stage_identities']:
+        # Compare inodes only: NFS device numbers change when a pod restarts or remounts,
+        # which made every interrupted deletion unreviewable after an image rollout.
+        if ({s:x[2][1] for s,x in held.roots.items()}
+                !={s:list(i)[1] for s,i in details['stage_identities'].items()}):
             raise RuntimeError('Deletion stage identity changed')
         outcomes=[]
         for _ in range(2):

@@ -343,3 +343,22 @@ def test_review_and_acknowledge_accept_leftover_metadata(deletion):
     acknowledge_pending_delete(store,read_absence=absent,expected_fingerprint=review['review_fingerprint'])
     state=json.loads(store.path.read_bytes())
     assert state[KEY]['journal'] is None and req.title not in state['in_removal']
+
+
+def test_review_survives_changed_device_numbers_but_not_replaced_roots(deletion):
+    """NFS device numbers change after a restart; a replaced directory still blocks."""
+    store,reqs,server=deletion;req=reqs['Movies']
+    def unknown(_):raise RuntimeError('Response lost before outcome known')
+    with scan_attempt(store,now=NOW.replace(tzinfo=timezone.utc),trigger='manual') as attempt:
+        with pytest.raises(RuntimeError):execute(attempt,req,server,send_delete=unknown)
+    client(req,server).delete(req.title_id)
+    absent=lambda r:client(r,server).read_absence(r.title_id)
+    state=json.loads(store.path.read_bytes())
+    identities=state[KEY]['journal']['details']['stage_identities']
+    for stage,pair in identities.items(): pair[0]+=7  # A different device number after a remount.
+    store.path.write_text(json.dumps(state))
+    assert review_pending_delete(store,read_absence=absent)['required_action']=='acknowledge_delete'
+    for pair in identities.values(): pair[1]+=1  # A different directory entirely.
+    state[KEY]['journal']['details']['stage_identities']=identities
+    store.path.write_text(json.dumps(state))
+    with pytest.raises(RuntimeError,match='stage identity changed'):review_pending_delete(store,read_absence=absent)

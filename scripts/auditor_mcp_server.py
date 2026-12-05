@@ -81,7 +81,7 @@ TOOLS = {
                        'whom they were protected. Requires title details to be enabled.',
         'path': '/api/v1/protected-titles', 'schema': {}},
     'get_readiness': {
-        'description': 'Which API routes and options are enabled on this auditor.',
+        'description': 'Which API routes and options are enabled on this auditor, and the build revision it is running (build.short, build.candidate_tag). Use it to confirm a rollout.',
         'path': '/api/v1/readiness', 'schema': {}},
 }
 
