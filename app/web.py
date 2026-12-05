@@ -186,7 +186,7 @@ def _integration_readiness():
         'coordinator_scope': 'unavailable' if read_only_service_enabled() else 'current_process',
         'routes': ['/api/v1/readiness', '/api/v1/summary', '/api/v1/audit-status',
                    '/api/v1/titles/oldest-waiting', '/api/v1/titles/leaving-soon', '/api/v1/coverage', '/api/v1/scan-history', '/api/v1/proposals', '/api/v1/backup-status', '/api/v1/bottlenecks',
-                   '/api/v1/titles/lookup', '/api/v1/titles/search', '/api/v1/protected-titles'],
+                   '/api/v1/titles/lookup', '/api/v1/titles/search', '/api/v1/protected-titles', '/api/v1/staged-seasons'],
         'libraries': _known_library_names(), 'title_limit': 10,
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
@@ -421,6 +421,34 @@ def integration_protected_titles():
     return {'schema_version': 1, 'status': 'advisory_only', 'read_only': True, 'media_actions_authorized': False,
             'total': len(rows), 'limit': 100, 'truncated': len(rows) > 100,
             'items': [{key: row[key] for key in ('library', 'title', 'added_at', 'added_by')} for row in rows[:100]]}, 200
+
+
+@app.get('/api/v1/staged-seasons')
+def integration_staged_seasons():
+    """Individual staged TV seasons (Leaving Soon / season Holding), per season. Read-only; never scans or acts."""
+    from app.json_readonly_scan import _days
+    from app.json_tracking_store import JsonTrackingStore
+    from app.tv_season_holding import holding_seasons
+    if request.args:
+        return {'status': 'invalid_query'}, 400
+    if not _title_details_enabled():
+        return {'status': 'title_details_disabled'}, 404
+    try:
+        holding_days = _days({'HOLDING_DAYS': setting('HOLDING_DAYS', '7')}, 'HOLDING_DAYS', '7')
+    except ValueError:
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True, 'media_actions_authorized': False}, 503
+    display_zone = (setting('DAILY_RUN_TIMEZONE', '') or os.environ.get('DAILY_RUN_TIMEZONE')
+                    or os.environ.get('TZ') or None)
+    try:
+        # Read-only: open + verify a session, never checkpoint; unknown state blocks rather than guessing.
+        with JsonTrackingStore(STATE_FILE).session() as session:
+            view = holding_seasons(session.state, holding_days=holding_days, display_zone=display_zone)
+            session.verify()
+    except Exception:
+        return {'schema_version': 1, 'status': 'unavailable', 'read_only': True, 'media_actions_authorized': False}, 503
+    items = view['rows']
+    return {'schema_version': 1, 'status': 'advisory_only', 'read_only': True, 'media_actions_authorized': False,
+            'freshness_verified': False, 'total': len(items), 'incomplete': view['incomplete'], 'items': items}, 200
 
 
 @app.get('/api/v1/titles/lookup')

@@ -33,6 +33,13 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
    incomplete-observation sub-reasons and per-season preview rows.
 2. Add clearer preview and integration/API representation of individual staged
    seasons. Current title-list widgets expose whole-title Holding records.
+   **Partially addressed:** read-only `GET /api/v1/staged-seasons`
+   (`app/tv_season_holding.holding_seasons`) returns individual staged seasons
+   per title (`title`, `season`, staged/grace timestamps, `incomplete`),
+   read-only `media_actions_authorized=false`, no scans/actions, no private
+   paths, unknown state blocks (503), needs title details; still on top of
+   `tv_season_review` read-only per-show preview; per-season preview rows in
+   scan/title lists still open.
 3. Expand interruption recovery for season deletion; it currently requires manual review.
 4. Continue validating backup recovery, notification delivery, and scheduled/manual
    operations across supported deployment layouts.
