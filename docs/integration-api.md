@@ -22,6 +22,7 @@ have `Cache-Control: no-store` and describe observations, not action authority.
 | `/api/v1/titles/lookup` | One tracked title by exact folder name: stage, saved dates, time to next step, latest recorded decision |
 | `/api/v1/titles/search` | Up to twenty tracked titles whose folder name contains the text |
 | `/api/v1/protected-titles` | Titles on the auditor's own protection list (needs title details; no query parameters) |
+| `/api/v1/staged-seasons` | **Individual staged TV seasons** (Leaving Soon / season Holding), per season: `title`, `season`, `staged_display`, `grace_ended`, `grace_ends_display`; `incomplete`; read-only, never scans/acts, no private paths; needs title details; no query parameters; unknown state → 503 |
 
 Title lists contain whole-title lifecycle records. Individual staged TV seasons
 are currently available in the auditor dashboard rather than these lists.
