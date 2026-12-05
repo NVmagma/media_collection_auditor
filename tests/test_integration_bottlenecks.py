@@ -230,3 +230,14 @@ def test_saved_deletion_consent_is_read_from_the_settings_file(report, monkeypat
     monkeypatch.setattr('app.json_worker_service.read_saved_settings', lambda: {})
     monkeypatch.delenv('REMOVAL_DELETION_CONSENT', raising=False)
     assert get(client).json['gates']['deletion_consent_saved'] is False
+
+
+def test_readiness_reports_the_build_revision(report, monkeypatch):
+    client, _ = report
+    monkeypatch.setenv('AUDITOR_BUILD_REVISION', 'A' * 40)
+    build = client.get('/api/v1/readiness', headers=AUTH).json['build']
+    assert build == {'revision': 'a' * 40, 'short': 'a' * 7, 'candidate_tag': 'json-candidate-' + 'a' * 40}
+    monkeypatch.setenv('AUDITOR_BUILD_REVISION', 'not a revision; <script>')
+    assert client.get('/api/v1/readiness', headers=AUTH).json['build']['revision'] is None
+    monkeypatch.delenv('AUDITOR_BUILD_REVISION')
+    assert client.get('/api/v1/readiness', headers=AUTH).json['build']['short'] is None

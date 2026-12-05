@@ -191,7 +191,16 @@ def _integration_readiness():
         'backup_selection_configured': all(setting(key) for key in ('INTEGRATION_API_BACKUP_DIRECTORY', 'INTEGRATION_API_BACKUP_IDENTITY', 'INTEGRATION_API_BACKUP_FINGERPRINT')),
         'coverage_enabled': setting('INTEGRATION_API_COVERAGE', 'false').lower() == 'true',
         'action_api_enabled': action_api_enabled() and not read_only_service_enabled(),
+        'build': _build_info(),
     }
+
+
+def _build_info():
+    """Report the source revision baked into the image so a rollout can be confirmed."""
+    revision = os.environ.get('AUDITOR_BUILD_REVISION', '').strip().lower()
+    if not re.fullmatch('[0-9a-f]{40}', revision):
+        return {'revision': None, 'short': None, 'candidate_tag': None}
+    return {'revision': revision, 'short': revision[:7], 'candidate_tag': 'json-candidate-' + revision}
 
 
 @app.get('/api/v1/readiness')

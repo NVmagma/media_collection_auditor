@@ -26,6 +26,7 @@ COPY unraid/assets/Media_Collection_Auditor_Badge.png /app/app/static/auditor-ba
 COPY unraid/assets/media-collection-auditor-icon.png /app/app/static/auditor-icon.png
 RUN WEB_SESSION_SECRET=synthetic-build-import-check python -B -c "import app.main, app.json_worker_cycle, app.json_worker_service, app.json_operation_recovery, app.json_arr_import_service; assert app.json_worker_service.enabled()"
 ARG SOURCE_REVISION
+ENV AUDITOR_BUILD_REVISION=${SOURCE_REVISION}
 LABEL org.opencontainers.image.revision="${SOURCE_REVISION}" \
       org.opencontainers.image.title="Media Collection Auditor JSON worker" \
       io.media-collection-auditor.worker="json-serialized"
