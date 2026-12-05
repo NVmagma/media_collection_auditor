@@ -107,3 +107,28 @@ def test_preview_request_cannot_queue_live_settings(cycle_case):
     worker=service(cycle_case)
     assert worker.request(expected_dry_run=True)['status']=='settings_changed'
     assert not worker.report()['queued']
+
+def test_forced_preview_on_live_never_moves_or_deletes_and_keeps_saved_settings(cycle_case):
+    store,values,_,_,_=cycle_case
+    values['DRY_RUN']='false'  # live install
+    worker=service(cycle_case)
+    before=store.path.read_bytes()
+    assert worker.request(force_preview=True)['status']=='queued'
+    assert worker.report()['queued']  # queued until run_once
+    record=worker.run_once(trigger='manual')
+    assert record['result']=='completed'
+    assert record['dry_run'] is True  # executed as preview...
+    assert record['moves_completed']==0 and record['deletions_completed']==0  # ...never move/delete
+    assert record.get('metadata_quarantines_completed')==0
+    # saved Dry Run untouched; saved settings not modified; tracking not saved by preview
+    assert values['DRY_RUN']=='false'
+    assert store.path.read_bytes()==before
+
+
+def test_forced_preview_request_ignores_saved_dry_run_mismatch(cycle_case):
+    store,values,_,_,_=cycle_case
+    values['DRY_RUN']='false'
+    worker=service(cycle_case)
+    # not rejected with settings_changed the way expected_dry_run=true would be
+    assert worker.request(expected_dry_run=True)['status']=='settings_changed'
+    assert worker.request(force_preview=True)['status']=='queued'

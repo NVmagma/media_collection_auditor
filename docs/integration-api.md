@@ -91,7 +91,7 @@ These routes are not available in `READ_ONLY_API_SERVICE` mode, and neither toke
 
 | Route | Purpose |
 | --- | --- |
-| `POST /api/v1/actions/scan` | Body `{"note"?}`. In Dry Run the preview starts at once; while live it creates a pending request (202). |
+| `POST /api/v1/actions/scan` | Body `{"note"?, "preview"?}`. In Dry Run the preview starts at once; while live it creates a pending request (202). `preview: true` requests a forced-preview scan: starts at once (no approval), **never moves or deletes**, does not change saved Dry Run, proposes only; does not require matching saved `DRY_RUN`. |
 | `POST /api/v1/actions/protect-title` | Body `{"library","title","note"?}`. Adds a title with a saved tracking record to the local protection list and runs at once, even in Dry Run (`title_protected` or `already_protected`). Refused with 409 if no such record is saved or the list is unreadable. |
 | `POST /api/v1/actions/forget-record` | Body `{"library","title","stage","note"?}`. Always pending (202). Refused with 409 in Dry Run or when no such record is saved. |
 | `GET /api/v1/actions/requests[?status=]` | Up to twenty recent requests. |

@@ -79,6 +79,7 @@ class JSONWorkerService:
         self.lock=Lock(); self.wake=Event(); self.running=False; self.queued=False; self.queued_settings=None
         self.progress=None; self.progress_started=None
         self.latest=None; self.records=[]; self.next_run=None; self.execution_blocked=False
+        self.queued_preview=False
 
     def _observe_progress(self, value):
         with self.lock:
@@ -107,17 +108,21 @@ class JSONWorkerService:
         with JsonTrackingStore(values.get('STATE_FILE','/app/logs/auditor_state.json')).session() as session:
             return admission_status(session.state,now=self.clock())
 
-    def request(self,*,expected_dry_run=None):
+    def request(self,*,expected_dry_run=None,force_preview=False):
         with self.lock:
             if self.running or self.queued: return {'status':'busy'}
             try:
                 values=deepcopy(self.load_settings())
-                if expected_dry_run is not None and _bool(values,'DRY_RUN','true') is not expected_dry_run:
+                if not force_preview and expected_dry_run is not None and _bool(values,'DRY_RUN','true') is not expected_dry_run:
                     return {'status':'settings_changed'}
-                gate=self.gate(values)
+                # Forced preview must never require live admission and must never move/delete;
+                # gate on a DRY_RUN copy, saved settings are left untouched.
+                gate_values=deepcopy(values)
+                if force_preview: gate_values['DRY_RUN']='true'
+                gate=self.gate(gate_values)
             except Exception: return {'status':'review_required'}
             if gate['status'] != 'ready': return gate
-            self.queued_settings=values; self.queued=True; self.wake.set()
+            self.queued_settings=values; self.queued=True; self.queued_preview=bool(force_preview); self.wake.set()
             return {'status':'queued'}
 
     def report(self):
@@ -166,6 +171,8 @@ class JSONWorkerService:
             if trigger == 'scheduled' and self.queued: raise RuntimeError('Manual request already queued')
             queued_settings=deepcopy(self.queued_settings)
             self.queued_settings=None
+            queued_preview=self.queued_preview
+            self.queued_preview=False
             self.running=True; self.queued=False; self.wake.clear()
             self.progress_started=monotonic()
             self.progress=dict(phase='starting',label='Starting scan',checked=None,total=None,library=None)
@@ -179,6 +186,10 @@ class JSONWorkerService:
             values=deepcopy(self.load_settings())
             if trigger=='manual' and values!=queued_settings:
                 raise ValueError('Queued settings changed; request a fresh scan')
+            if queued_preview:
+                # Forced preview on a live install: inject DRY_RUN on a copy so _run_cycle takes
+                # the rehearse_scan preview path; never move/delete; saved settings are not modified.
+                values=deepcopy(values); values['DRY_RUN']='true'
             record['dry_run']=_bool(values,'DRY_RUN','true')
             with observe(self._observe_progress):
                 result=self.execute(JsonTrackingStore(values.get('STATE_FILE','/app/logs/auditor_state.json')),

@@ -42,8 +42,15 @@ def prepare(kind, body, *, read_state):
     read_state returns the saved tracking state (one read, no scan).
     """
     if kind == 'scan':
-        if set(body) - {'note'}:
+        if set(body) - {'note', 'preview'}:
             raise ActionRefused('invalid_params')
+        preview = body.get('preview', False)
+        if not isinstance(preview, bool):
+            raise ActionRefused('invalid_params')
+        if preview:
+            # Forced preview while live: runs at once, needs no approval, never move/delete,
+            # and does NOT change the saved Dry Run setting. rehearse_scan-style preview only.
+            return {'live': False, 'preview': True}, 'direct'
         # A scan runs in whatever mode is saved. Preview runs directly; a live scan needs a person.
         dry = _dry_run()
         return {'live': not dry}, 'direct' if dry else 'approval'
@@ -115,8 +122,12 @@ def execute(kind, params):
 
 
 def _scan(params):
-    expected_dry_run = not params['live']
-    result = _worker().request(expected_dry_run=expected_dry_run)
+    if params.get('preview'):
+        # Forced preview: never move/delete; saved Dry Run is untouched and not required.
+        result = _worker().request(force_preview=True)
+    else:
+        expected_dry_run = not params['live']
+        result = _worker().request(expected_dry_run=expected_dry_run)
     status = result.get('status')
     if status == 'queued':
         return True, 'scan_queued'
