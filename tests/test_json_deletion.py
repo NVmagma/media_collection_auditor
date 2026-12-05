@@ -58,6 +58,13 @@ def deletion(tmp_path):
                 def remove_later():
                     sleep(0.3);shutil.rmtree(record['path'])
                 threading.Thread(target=remove_later,daemon=True).start()
+            elif self.server.mode in ('leftover_chapters','leftover_unknown'):
+                # Arr removes the video but leaves other files behind.
+                folder=Path(record['path'])
+                for child in folder.iterdir(): child.unlink()
+                if self.server.mode=='leftover_chapters':
+                    (folder/'.chapters').mkdir();(folder/'.chapters'/'x.jpg').write_bytes(b'\xff\xd8chapter image')
+                else: (folder/'notes.bin').write_bytes(b'unknown')
             else: shutil.rmtree(record['path']) # Test server simulates Arr, only tmp_path.
             if self.server.mode=='lost_ack':
                 self.connection.shutdown(socket.SHUT_RDWR);self.connection.close();return
@@ -297,3 +304,42 @@ def test_effective_policy_comparison_accepts_unchanged_saved_consent(monkeypatch
     monkeypatch.setattr('app.json_worker_service.settings_snapshot',lambda:dict(values))
     effective,_=validate_policy(values)
     JSONMoveServices(effective).authorize_delete()
+
+
+def test_leftover_metadata_folder_does_not_block_a_confirmed_deletion(deletion):
+    store,reqs,server=deletion;server.mode='leftover_chapters';req=reqs['Movies']
+    with scan_attempt(store,now=NOW.replace(tzinfo=timezone.utc),trigger='manual') as attempt:
+        assert execute(attempt,req,server)['status']=='arr_deletion_verified'
+        attempt.finish(result='completed')
+    state=json.loads(store.path.read_bytes())
+    assert state[KEY]['journal'] is None and req.title not in state['in_removal']
+    assert (Path(req.arr_source_path)/'.chapters'/'x.jpg').exists()  # Never removed by the auditor.
+
+
+def test_leftover_unknown_file_still_requires_review_and_nothing_is_removed(deletion):
+    store,reqs,server=deletion;req=reqs['Movies']
+    def unknown(_):raise RuntimeError('Response lost before outcome known')
+    with scan_attempt(store,now=NOW.replace(tzinfo=timezone.utc),trigger='manual') as attempt:
+        with pytest.raises(RuntimeError):execute(attempt,req,server,send_delete=unknown)
+    server.mode='leftover_unknown'
+    client(req,server).delete(req.title_id)
+    before=store.path.read_bytes()
+    with pytest.raises(RuntimeError,match='Arr file removal has not finished'):
+        review_pending_delete(store,read_absence=lambda r:client(r,server).read_absence(r.title_id),
+            read_record=lambda r:client(r,server).read(r.title_id))
+    assert (Path(req.arr_source_path)/'notes.bin').exists() and store.path.read_bytes()==before
+
+
+def test_review_and_acknowledge_accept_leftover_metadata(deletion):
+    store,reqs,server=deletion;req=reqs['Movies']
+    def unknown(_):raise RuntimeError('Response lost before outcome known')
+    with scan_attempt(store,now=NOW.replace(tzinfo=timezone.utc),trigger='manual') as attempt:
+        with pytest.raises(RuntimeError):execute(attempt,req,server,send_delete=unknown)
+    server.mode='leftover_chapters'
+    transport=client(req,server);transport.delete(req.title_id)
+    absent=lambda r:client(r,server).read_absence(r.title_id)
+    review=review_pending_delete(store,read_absence=absent)
+    assert review['required_action']=='acknowledge_delete'
+    acknowledge_pending_delete(store,read_absence=absent,expected_fingerprint=review['review_fingerprint'])
+    state=json.loads(store.path.read_bytes())
+    assert state[KEY]['journal'] is None and req.title not in state['in_removal']
