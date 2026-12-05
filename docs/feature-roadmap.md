@@ -50,9 +50,20 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
    season deletion. Automatic season-deletion recovery remains out of scope
    (manual review; **hard-to-undo**); no change to `delete_season` safeguards.
 4. Continue validating backup recovery, notification delivery, and scheduled/manual
-   operations across supported deployment layouts.
+   operations across supported deployment layouts. **Tested-rollout artifacts:**
+   candidate acceptance `.github/workflows/json-worker.yml` (packaged entrypoint,
+   recovery rehearsals, disposable testing), backup/restore-copy checks, saved
+   notification delivery tests, `tests/test_action_limits.py`; **no production
+   change**; see stage-4 checklist.
 5. Extend first-run and upgrade coverage for the template-only Unraid deployment.
 6. Consider higher action limits only after a separate tested rollout.
+   **Current verified caps (unchanged):** `MAX_ACTIONS_PER_RUN` `1..10` (default
+   10; `validate_policy` rejects `0`/`11`/non-integer; `_days`; `config_store`
+   `INTS`; `LIVE_CANARY_LOCKED_KEYS`; "maximum destructive actions"),
+   per-library action `5`, per-library deletion `1`, total + orphan/season slots,
+   `ENABLE_SEASON_PRUNING=false`, no direct filesystem delete; `tests/test_action_limits.py`.
+   **No production raise here**; `AGENTS.md` "higher action limits only after a
+   separate tested rollout"; safety invariants.
 
 Roadmap items are proposals rather than a delivery schedule. Deletion safeguards,
 unknown-state handling, persistent clocks, and disposable testing remain release
