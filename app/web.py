@@ -7,6 +7,8 @@ import re
 import time
 import threading
 import io
+from concurrent.futures import ThreadPoolExecutor
+from stat import S_IFDIR
 import zipfile
 from urllib.parse import quote
 from datetime import timedelta
@@ -14,7 +16,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 from pathlib import Path
-from flask import Flask, render_template, request, Response, redirect, url_for, session, g, send_file
+from flask import Flask, render_template, request, Response, redirect, url_for, session, g, send_file, make_response
 
 from app.unraid_setup import authenticate
 from app.stage_entries import is_housekeeping
@@ -603,37 +605,51 @@ def _live_jellyfin_signals(config):
     }
     headers = _poster_headers(token)
     by_type = {"Movie": {}, "Series": {}}
-    users_response = requests.get(base + "/Users", headers=headers, timeout=(3, 8), allow_redirects=False)
-    users_response.raise_for_status()
-    users = users_response.json()
-    if not isinstance(users, list) or not users:
+
+    def fetch(path, params=None):
+        response = requests.get(base + path, params=params, headers=headers,
+                                timeout=(3, 20), allow_redirects=False)
+        response.raise_for_status()
+        return response.json()
+
+    def items_of(payload):
+        if not isinstance(payload, dict) or not isinstance(payload.get("Items"), list):
+            raise ValueError("Unexpected Jellyfin item list")
+        return payload["Items"]
+
+    users = fetch("/Users")
+    if not isinstance(users, list) or not users or any(not user.get("Id") for user in users):
         return None
-    for user in users:
-        user_id = user.get("Id")
-        if not user_id:
-            return None
-        for media_type in ("Movie", "Series"):
-            response = requests.get(base + "/Users/" + quote(str(user_id), safe="") + "/Items",
-                                    params={"Recursive": "true", "IncludeItemTypes": media_type,
-                                            "Fields": "Path,Tags"},
-                                    headers=headers, timeout=(3, 12), allow_redirects=False)
-            response.raise_for_status()
-            payload = response.json()
-            if not isinstance(payload, dict) or not isinstance(payload.get("Items"), list):
-                return None
-            for media in payload["Items"]:
-                folder = _poster_folder(media, media_type)
-                if not folder:
-                    continue
-                sig = by_type[media_type].setdefault(folder, {"favorite": False, "keep": False,
-                                                            "protected": False, "disliked": False,
-                                                            "keep_all": False})
-                sig["favorite"] |= bool((media.get("UserData") or {}).get("IsFavorite"))
-                tags = {str(t).casefold() for t in (media.get("Tags") or [])}
-                for key, tag in tag_names.items():
-                    sig[key] |= tag in tags
-                if sig["protected"]:
-                    sig["keep_all"] = True
+    # Tags belong to the item, so one library-wide request per media type is enough. Favorites are
+    # per user, so each user is asked only for their favorites instead of the whole library.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        library_jobs = {media_type: pool.submit(
+            fetch, "/Items", {"Recursive": "true", "IncludeItemTypes": media_type, "Fields": "Path,Tags"})
+            for media_type in ("Movie", "Series")}
+        favorite_jobs = [pool.submit(
+            fetch, "/Users/" + quote(str(user["Id"]), safe="") + "/Items",
+            {"Recursive": "true", "IncludeItemTypes": "Movie,Series", "Filters": "IsFavorite", "Fields": "Path"})
+            for user in users]
+        library_items = {media_type: items_of(job.result()) for media_type, job in library_jobs.items()}
+        favorite_items = [items_of(job.result()) for job in favorite_jobs]
+    blank = {"favorite": False, "keep": False, "protected": False, "disliked": False, "keep_all": False}
+    for media_type, items in library_items.items():
+        for media in items:
+            folder = _poster_folder(media, media_type)
+            if not folder:
+                continue
+            sig = by_type[media_type].setdefault(folder, dict(blank))
+            tags = {str(t).casefold() for t in (media.get("Tags") or [])}
+            for key, tag in tag_names.items():
+                sig[key] |= tag in tags
+            if sig["protected"]:
+                sig["keep_all"] = True
+    for items in favorite_items:
+        for media in items:
+            media_type = media.get("Type")
+            folder = _poster_folder(media, media_type) if media_type in by_type else ""
+            if folder:
+                by_type[media_type].setdefault(folder, dict(blank))["favorite"] = True
     # Every configured library reads the signals for its Jellyfin media type.
     signals = {"Movies": by_type["Movie"], "TV": by_type["Series"]}
     for definition in configured_media_libraries({**os.environ, **config}, allow_none=True):
@@ -642,26 +658,64 @@ def _live_jellyfin_signals(config):
 
 
 def _dashboard_signals(config):
-    """Cache for 60 seconds; errors show unknown rather than stale or unverified status."""
+    """Never make a page wait for Jellyfin once a value exists.
+
+    A fresh value (under 60 seconds) is used as is. An older one (under 15 minutes) is still shown while a
+    background thread refreshes it. Anything older, or a failure, shows as unknown, never as verified.
+    """
     now = time.monotonic()
     cache_key = tuple(sorted((key, config.get(key, os.environ.get(key, "")))
                               for key in ("JELLYFIN_HOST_URL", "JELLYFIN_API_TOKEN", "KEEP_TAG",
                                           "PROTECT_TAG", "DISLIKE_TAG", "KEEP_ALL_SEASONS_TAG")))
     with _SIGNAL_LOCK:
-        if _SIGNAL_CACHE.get("key") == cache_key and now - _SIGNAL_CACHE.get("time", 0) < 60:
-            return _SIGNAL_CACHE["value"]
-    try:
-        value = _live_jellyfin_signals(config)
-    except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError):
-        app.logger.warning("Dashboard Jellyfin signals unavailable", exc_info=True)
-        value = None
+        cached = _SIGNAL_CACHE if _SIGNAL_CACHE.get("key") == cache_key else {}
+        age = now - cached["time"] if cached else None
+        if cached and age < _SIGNAL_TTL:
+            return cached["value"]
+        done = _start_signal_refresh(cache_key, config)
+    if cached and age < _SIGNAL_MAX_AGE:
+        return cached["value"]
+    done.wait(timeout=_SIGNAL_COLD_WAIT)  # First load after a start: wait briefly, then show unknown rather than hang.
     with _SIGNAL_LOCK:
-        _SIGNAL_CACHE.update(key=cache_key, time=time.monotonic(), value=value)
-    return value
+        fresh = _SIGNAL_CACHE if _SIGNAL_CACHE.get("key") == cache_key else {}
+        return fresh.get("value")
+
+
+def _start_signal_refresh(cache_key, config):
+    """Start at most one background refresh. The caller holds _SIGNAL_LOCK."""
+    event = _SIGNAL_REFRESH.get("event")
+    if event is not None and not event.is_set() and _SIGNAL_REFRESH.get("key") == cache_key:
+        return event
+    event = threading.Event()
+    _SIGNAL_REFRESH.update(event=event, key=cache_key)
+    snapshot = dict(config)
+
+    def refresh():
+        value = None
+        try:
+            value = _live_jellyfin_signals(snapshot)
+        except Exception:
+            app.logger.warning("Dashboard Jellyfin signals unavailable", exc_info=True)
+        finally:
+            with _SIGNAL_LOCK:
+                _SIGNAL_CACHE.update(key=cache_key, time=time.monotonic(), value=value)
+            event.set()
+
+    threading.Thread(target=refresh, name="jellyfin-signals", daemon=True).start()
+    return event
+
+
+def _signals_age_seconds():
+    with _SIGNAL_LOCK:
+        return None if "time" not in _SIGNAL_CACHE else int(time.monotonic() - _SIGNAL_CACHE["time"])
 
 
 _SIGNAL_LOCK = threading.Lock()
 _SIGNAL_CACHE = {}
+_SIGNAL_REFRESH = {}
+_SIGNAL_TTL = 60
+_SIGNAL_MAX_AGE = 900
+_SIGNAL_COLD_WAIT = 2
 
 def filesystem_stages(state, config, *, max_entries=None):
     """Read-only lifecycle inventory. Missing mounts are reported, not counted as empty."""
@@ -681,9 +735,9 @@ def filesystem_stages(state, config, *, max_entries=None):
                     for count, entry in enumerate(entries, 1):
                         if max_entries is not None and count > max_entries:
                             raise OSError('Inventory observation bound exceeded')
-                        info = entry.stat(follow_symlinks=False)
-                        if is_housekeeping(entry.name, info.st_mode): continue
-                        if entry.is_dir(follow_symlinks=False):
+                        # Only folders are titles. The listing already says which entries are folders, so
+                        # this avoids one network round trip per entry on NFS.
+                        if entry.is_dir(follow_symlinks=False) and not is_housekeeping(entry.name, S_IFDIR):
                             names.append(entry.name)
                     names.sort(key=str.casefold)
             except OSError:
@@ -696,6 +750,34 @@ def filesystem_stages(state, config, *, max_entries=None):
                     "since": state.get(sections[label], {}).get(key),
                 })
     return stages, warnings
+
+
+_INSPECT_CACHE = {}
+_INSPECT_LOCK = threading.Lock()
+_INSPECT_TTL = 600
+
+
+def _metadata_only_cached(path, inspect):
+    """Reuse a folder check while the folder's own entry is unchanged and the check is under 10 minutes old.
+
+    This only decides what the dashboard hides; cleanup and scans do their own fresh checks.
+    """
+    try:
+        info = os.stat(path)
+        signature = (info.st_ino, info.st_mtime_ns)
+    except OSError:
+        return inspect(path)['status'] == 'metadata_only'  # Cannot identify the folder; never cache.
+    now = time.monotonic()
+    with _INSPECT_LOCK:
+        hit = _INSPECT_CACHE.get(path)
+    if hit and hit[0] == signature and now - hit[1] < _INSPECT_TTL:
+        return hit[2]
+    result = inspect(path)['status'] == 'metadata_only'
+    with _INSPECT_LOCK:
+        if len(_INSPECT_CACHE) > 5000:
+            _INSPECT_CACHE.clear()
+        _INSPECT_CACHE[path] = (signature, now, result)
+    return result
 
 
 def visible_library_stages(stages, config):
@@ -712,7 +794,7 @@ def visible_library_stages(stages, config):
             try:
                 if time.monotonic() - started < 2:
                     paths, _ = stage_paths(settings, item['library'])
-                    metadata_only = inspect_title(paths[stage] + '/' + item['title'])['status'] == 'metadata_only'
+                    metadata_only = _metadata_only_cached(paths[stage] + '/' + item['title'], inspect_title)
             except (OSError, RuntimeError, ValueError):
                 pass  # An unreadable or uncertain folder stays visible for review.
             if metadata_only: hidden += 1
@@ -795,8 +877,25 @@ def collection_health(state, stages, warnings, config=None):
     return sorted(issues, key=lambda item: (item["library"], item["title"].casefold(), item["detail"]))
 
 
+class _Timings:
+    """Record how long each part of a page took, for the Server-Timing header and the log."""
+    def __init__(self):
+        self.marks = []
+        self.last = time.perf_counter()
+
+    def mark(self, name):
+        now = time.perf_counter()
+        self.marks.append((name, (now - self.last) * 1000))
+        self.last = now
+
+    def header(self):
+        total = sum(duration for _, duration in self.marks)
+        return ", ".join([f"{name};dur={duration:.0f}" for name, duration in self.marks] + [f"total;dur={total:.0f}"])
+
+
 @app.get("/")
 def dashboard(initial_workspace="Overview"):
+    timings = _Timings()
     from app.tv_season_holding import holding_seasons
     from app.media_libraries import configured_media_libraries, is_tv_library
 
@@ -807,14 +906,19 @@ def dashboard(initial_workspace="Overview"):
     except RuntimeError as exc:
         state = {}
         state_error = str(exc)
+    timings.mark('state')
     config = load_config()
     stages, inventory_warnings = filesystem_stages(state, config)
+    timings.mark('inventory')
     health_issues = collection_health(state, stages, inventory_warnings, config)
+    timings.mark('health')
     library_definitions = configured_media_libraries({**os.environ, **config}, allow_none=True)
     enabled_libraries = [definition.name for definition in library_definitions]
     clock_coverage=summarize_dashboard_clocks(state,stages,inventory_warnings,libraries=enabled_libraries,
         tracking_available=state_error is None)
+    timings.mark('clocks')
     stages, hidden_metadata_folders = visible_library_stages(stages, config)
+    timings.mark('metadata_check')
     def setting_days(key, fallback):
         try:
             value=int(config.get(key, os.environ.get(key, str(fallback))))
@@ -843,6 +947,7 @@ def dashboard(initial_workspace="Overview"):
         "Keep": "Tracked in the Keep library. TV season pruning, if enabled, has separate safeguards."
     }
     live_signals = _dashboard_signals(config)
+    timings.mark('jellyfin_signals')
     favorites_trigger_keep = str(config.get("FAVORITES_TRIGGER_KEEP", os.environ.get("FAVORITES_TRIGGER_KEEP", "true"))).lower() == "true"
     deletion_enabled = str(config.get("ALLOW_PERMANENT_DELETE", os.environ.get("ALLOW_PERMANENT_DELETE", "false"))).lower() == "true"
     preview = []
@@ -879,13 +984,22 @@ def dashboard(initial_workspace="Overview"):
         holding_days=deadlines["Holding"].get(tv_library.name, 0) if tv_library else 0,
         display_zone=display_zone,
     )
+    timings.mark('decisions')
     run = selected_run_snapshot(snapshot)
     history = selected_run_history(read_history, 100)
+    timings.mark('history')
     registered_libraries = bool(str({**os.environ, **config}.get("MEDIA_LIBRARIES", "")).strip())
     dashboard_libraries = ([(definition.name, definition.name) for definition in library_definitions]
                            if registered_libraries else [("Movies", "Movies"), ("TV", "TV Shows")])
-    return render_template("dashboard.html", dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
+    page = render_template("dashboard.html", signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
                            preview=preview, season_holding=season_holding, dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
+    timings.mark('render')
+    app.logger.info('Dashboard timing: %s', timings.header())
+    if not isinstance(page, str):
+        return page
+    response = make_response(page)
+    response.headers['Server-Timing'] = timings.header()
+    return response
 
 
 @app.get("/review")

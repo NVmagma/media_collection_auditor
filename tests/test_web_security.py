@@ -165,6 +165,7 @@ class WebSecurityTests(unittest.TestCase):
              patch.object(web, "_dashboard_signals", return_value=None):
             response = self.client.get("/")
             self.assertEqual(response.status_code, 200)
+            self.assertIn("inventory;dur=", response.headers["Server-Timing"])
             self.assertIn(b"Audit Preview", response.data)
             self.assertNotIn(b"Review for move to Holding", response.data)
             self.assertIn(b"Jellyfin data unavailable", response.data)
