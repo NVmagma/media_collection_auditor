@@ -235,8 +235,15 @@ class JSONWorkerService:
         if isinstance(values,dict):
             try:
                 from app.operational_notifications import NOTIFICATIONS
-                if record['result']=='completed': NOTIFICATIONS.clear('scan_blocked_or_uncertain')
-                else: NOTIFICATIONS.emit(values,'scan_blocked_or_uncertain')
+                if record['result']=='completed':
+                    for event in ('scan_blocked_or_uncertain','operation_review_required','settings_review_required'):
+                        NOTIFICATIONS.clear(event)
+                    NOTIFICATIONS.summary(values,
+                        moved=(record.get('moves_completed') or 0)+(record.get('season_moves_completed') or 0),
+                        deleted=(record.get('deletions_completed') or 0)+(record.get('season_deletions_completed') or 0))
+                else:
+                    pending=isinstance(result,dict) and result.get('pending_operation_present') is True
+                    NOTIFICATIONS.emit(values,'operation_review_required' if pending else 'scan_blocked_or_uncertain')
             except Exception:
                 pass  # Sending an enabled notification must not change tracking or scan results.
         print('[JSON WORKER] Attempt result='+str(record['result'])+
@@ -298,11 +305,23 @@ def _title_details(decisions,completed,result,uncertain=None,deleted=(),quaranti
 SERVICE=JSONWorkerService()
 
 
+def _alert_if_blocked():
+    """Report an operation left over from before a restart without waiting for the next scan."""
+    try:
+        values=SERVICE.load_settings()
+        if SERVICE.gate(values)['status']=='review_required':
+            from app.operational_notifications import NOTIFICATIONS
+            NOTIFICATIONS.emit(values,'operation_review_required')
+    except Exception:
+        pass  # Startup continues; the schedule loop reports configuration problems.
+
+
 def run_service(*,stop=None):
     from audit_history import append_history,read_history
     SERVICE.record=append_history; SERVICE.read_records=read_history
     stop=Event() if stop is None else stop
-    target=None; signature=None; error_reported=False
+    target=None; signature=None; error_reported=False; values=None
+    _alert_if_blocked()
     while not stop.is_set():
         try:
             values=SERVICE.load_settings(); now=SERVICE.clock()
@@ -320,4 +339,7 @@ def run_service(*,stop=None):
             if not error_reported:
                 print('[JSON WORKER] Configuration or schedule requires review; no fallback worker selected.',flush=True)
                 error_reported=True
+                if isinstance(values,dict):  # Only the last settings that loaded can name a destination.
+                    from app.operational_notifications import NOTIFICATIONS
+                    NOTIFICATIONS.emit(values,'settings_review_required')
         SERVICE.wake.wait(1); SERVICE.wake.clear()
