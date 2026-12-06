@@ -95,6 +95,26 @@
       {% for warning in inventory_warnings %}<p class="muted">{{ warning }}</p>{% endfor %}
       {% endif %}
       <p class="muted">Choose Movies or TV Shows to see their individual lifecycle stages. Activity and History cover both libraries.</p>
+      {% if jellyfin_held %}
+      <div id="jellyfin-held">
+        <p><strong>Held by the last scan because Jellyfin could not confirm protection:</strong></p>
+        <ul>{% for library, title in jellyfin_held %}<li>{{ library }} · {{ title }}</li>{% endfor %}</ul>
+        <p class="muted">A common cause is an old duplicate entry in Jellyfin after a folder move. A library scan clears it.</p>
+      </div>
+      {% endif %}
+      {% if viewer.admin and review_fix_csrf %}<p><button type="button" id="jellyfin-rescan" data-csrf="{{ review_fix_csrf }}">Ask Jellyfin to rescan libraries</button> <span id="jellyfin-rescan-result" role="status" aria-live="polite"></span></p>
+      <script>
+      document.getElementById('jellyfin-rescan').addEventListener('click', async function () {
+        var b = this, out = document.getElementById('jellyfin-rescan-result');
+        b.disabled = true; out.textContent = 'Asking Jellyfin…';
+        try {
+          var r = await fetch('/api/jellyfin-rescan', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({csrf: b.dataset.csrf})});
+          out.textContent = (await r.json()).message;
+        } catch (e) { out.textContent = 'The request could not be sent.'; }
+        b.disabled = false;
+      });
+      </script>{% endif %}
       <details id="health-findings" open>
         <summary>Collection health · {{ health_issues|length }} item(s) needing review</summary>
         <p class="muted">Read-only comparison of media folders, tracking timestamps, and pending Arr updates. A newly moved title may appear here until the next audit.</p>
@@ -102,7 +122,7 @@
         {% if health_issues %}
         <ul>{% for issue in health_issues %}
           <li><strong>{{ issue.library }} · {{ issue.title }}</strong>: {{ issue.detail }}
-          {% if viewer.admin and issue.forget_stage and forget_csrf %}<button type="button" class="forget-missing" data-library="{{ issue.library }}" data-title="{{ issue.title }}" data-stage="{{ issue.forget_stage }}" data-csrf="{{ forget_csrf }}">Forget this record</button>{% endif %}</li>
+          {% if viewer.admin and issue.forget_stage and forget_csrf %}<button type="button" class="forget-missing" data-library="{{ issue.library }}" data-title="{{ issue.title }}" data-stage="{{ issue.forget_stage }}" data-csrf="{{ forget_csrf }}">Forget this record</button>{% endif %}{% if issue.hint %}<br><span class="muted">Next step: {{ issue.hint }}</span>{% endif %}</li>
         {% endfor %}</ul>
         {% else %}<p class="muted">No discrepancies found in readable directories.</p>{% endif %}
       </details>

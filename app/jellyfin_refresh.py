@@ -4,6 +4,19 @@ from urllib.error import HTTPError
 from app.jellyfin_transport import ScheduledJellyfinGET
 
 
+def request_library_scan(settings, *, maximum_seconds=10):
+    """Ask Jellyfin once to scan its libraries. Raise when it does not accept."""
+    # Reuse the scheduled URL/token validation and no-proxy/no-redirect opener.
+    transport = ScheduledJellyfinGET(base_url=settings.get('JELLYFIN_HOST_URL'),
+        token=settings.get('JELLYFIN_API_TOKEN'), timeout_seconds=min(10, maximum_seconds))
+    request = Request(transport._base + '/Library/Refresh', data=b'', method='POST',
+        headers={'X-Emby-Token': transport._token,
+                 'Authorization': 'MediaBrowser Token="' + transport._token + '"'})
+    with transport._opener.open(request, timeout=min(10, maximum_seconds)) as response:
+        if response.status not in (200, 202, 204):
+            raise RuntimeError('Refresh response rejected')
+
+
 def refresh_after_moves(*, settings, completed, maximum_seconds=10):
     """Refresh only when enabled. An accepted request does not mean the scan finished.
 
@@ -18,15 +31,7 @@ def refresh_after_moves(*, settings, completed, maximum_seconds=10):
     try:
         if maximum_seconds <= 0:
             raise RuntimeError('Refresh deadline unavailable')
-        # Reuse the scheduled URL/token validation and no-proxy/no-redirect opener.
-        transport = ScheduledJellyfinGET(base_url=settings.get('JELLYFIN_HOST_URL'),
-            token=settings.get('JELLYFIN_API_TOKEN'), timeout_seconds=min(10, maximum_seconds))
-        request = Request(transport._base + '/Library/Refresh', data=b'', method='POST',
-            headers={'X-Emby-Token': transport._token,
-                     'Authorization': 'MediaBrowser Token="' + transport._token + '"'})
-        with transport._opener.open(request, timeout=min(10, maximum_seconds)) as response:
-            if response.status not in (200, 202, 204):
-                raise RuntimeError('Refresh response rejected')
+        request_library_scan(settings, maximum_seconds=maximum_seconds)
         status = 'requested'
         print('[JELLYFIN REFRESH] Library scan requested; completion not verified.', flush=True)
     except Exception as error:
