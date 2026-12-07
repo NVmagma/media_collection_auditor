@@ -1337,6 +1337,9 @@ from app.forget_missing_web import create_blueprint as _create_forget_missing_bl
 app.register_blueprint(_create_forget_missing_blueprint(is_admin=admin_authorized))
 from app.review_fixes_web import create_blueprint as _create_review_fixes_blueprint
 app.register_blueprint(_create_review_fixes_blueprint(is_admin=admin_authorized))
+from app.upcoming_web import create_blueprint as _create_upcoming_blueprint
+app.register_blueprint(_create_upcoming_blueprint(is_admin=admin_authorized,
+                                                  observations=lambda: _saved_observations()))
 
 def _read_saved_state():
     return read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
