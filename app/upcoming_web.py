@@ -9,7 +9,7 @@ from flask import Blueprint, g, render_template, request, session
 
 from app import protected_titles
 from app.json_worker_cycle import stage_paths
-from app.upcoming import due_titles, folder_size, scan_time
+from app.upcoming import due_titles, folder_size, freed_total, scan_time
 
 LIMIT = 100
 SIZE_LIMIT = 20
@@ -37,7 +37,9 @@ def create_blueprint(*, is_admin, observations):
                 except (OSError, RuntimeError, ValueError, KeyError):
                     size = None
                 row['size'] = None if size is None else f'{size / 1e9:.1f} GB'
-            data = {'at': at.strftime('%Y-%m-%d %H:%M'), 'totals': totals,
+            freed, deleted = freed_total(history)
+            data = {'freed': f'{freed / 1e9:.1f} GB from {deleted} deletion(s)' if freed else None,
+                    'at': at.strftime('%Y-%m-%d %H:%M'), 'totals': totals,
                     'groups': {name: rows[:LIMIT] for name, rows in groups.items()},
                     'preview': run.get('execution_mode') != 'scheduled_live_moves',
                     'deletion': run.get('permanent_deletion_authorized') is True,

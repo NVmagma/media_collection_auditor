@@ -1,0 +1,30 @@
+# For the Prometheus Operator. Without it, copy the `groups` block into a Prometheus rules file.
+# Your operator may only load rules carrying a specific label (often `release: <name>`); add it.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: media-auditor
+spec:
+  groups:
+    - name: media-auditor
+      rules:
+        - alert: MediaAuditorBlocked
+          expr: auditor_execution_blocked == 1
+          for: 15m
+          labels: {severity: warning}
+          annotations: {summary: Auditor scans are blocked pending review.}
+        - alert: MediaAuditorScanFailed
+          expr: auditor_last_scan_success == 0
+          for: 15m
+          labels: {severity: warning}
+          annotations: {summary: The latest auditor scan did not complete.}
+        - alert: MediaAuditorScanOverdue
+          expr: time() - auditor_last_scan_timestamp_seconds > 129600
+          for: 15m
+          labels: {severity: warning}
+          annotations: {summary: No auditor scan has finished for 36 hours.}
+        - alert: MediaAuditorMetricsMissing
+          expr: absent(auditor_build_info)
+          for: 15m
+          labels: {severity: warning}
+          annotations: {summary: Prometheus is not receiving auditor metrics.}

@@ -53,4 +53,8 @@ def render(*, state, history, run, libraries, revision):
                           ('auditor_last_scan_deletions', 'deletions_completed')):
             if type(latest.get(key)) is int:
                 metric(name, f'{key} in the latest scan.', [((), latest[key])])
+    sizes = [row['freed_bytes'] for row in history if isinstance(row, dict) and type(row.get('freed_bytes')) is int]
+    metric('auditor_recorded_freed_bytes', 'Size of titles deleted by the scans still in history.', [((), sum(sizes))])
+    if latest and type(latest.get('freed_bytes')) is int:
+        metric('auditor_last_scan_freed_bytes', 'Size of titles deleted by the latest scan.', [((), latest['freed_bytes'])])
     return '\n'.join(lines) + '\n'

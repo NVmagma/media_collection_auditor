@@ -213,6 +213,8 @@ class JSONWorkerService:
                 discovery_changes=result.get('discovery_changes',result.get('clock_changes_applied')),
                 scanned_titles=result.get('scanned_titles'),json_decisions=decisions,
                 skipped_season_actions=list(result.get('skipped_season_actions', ()) or ()))
+            sizes=result.get('deleted_sizes') or []
+            record['freed_bytes']=sum(sizes) if all(type(size) is int for size in sizes) else None
             record['library_status']=_library_status(result.get('library_status'),result.get('inventory_issues'))
             record['title_details']=_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined)
             record['title_detail_pages']=[_title_details(decisions,completed,result.get('result'),result.get('uncertain_media_key'),deleted,quarantined,offset=offset) for offset in range(0,len(decisions),100)]
@@ -240,7 +242,8 @@ class JSONWorkerService:
                         NOTIFICATIONS.clear(event)
                     NOTIFICATIONS.summary(values,
                         moved=(record.get('moves_completed') or 0)+(record.get('season_moves_completed') or 0),
-                        deleted=(record.get('deletions_completed') or 0)+(record.get('season_deletions_completed') or 0))
+                        deleted=(record.get('deletions_completed') or 0)+(record.get('season_deletions_completed') or 0),
+                        freed_bytes=record.get('freed_bytes'))
                 else:
                     pending=isinstance(result,dict) and result.get('pending_operation_present') is True
                     NOTIFICATIONS.emit(values,'operation_review_required' if pending else 'scan_blocked_or_uncertain')

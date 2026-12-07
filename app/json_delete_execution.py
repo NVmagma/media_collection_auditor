@@ -86,6 +86,24 @@ def deletion_fingerprint(fd):
     return hashlib.sha256(json.dumps(rows,sort_keys=True).encode()).hexdigest(),len(rows)
 
 
+def title_bytes(root_fd,title):
+    """File bytes in a title folder, or None. Reporting only; it never changes whether a delete runs."""
+    try:
+        fd=os.open(title,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=root_fd)
+        try:
+            total=0; count=0; started=monotonic()
+            for _,_,files,directory in os.fwalk('.',dir_fd=fd,follow_symlinks=False):
+                for name in files:
+                    info=os.stat(name,dir_fd=directory,follow_symlinks=False)
+                    if stat.S_ISREG(info.st_mode): total+=info.st_size
+                    count+=1
+                    if count>20000 or monotonic()-started>5: return None
+            return total
+        finally: os.close(fd)
+    except (OSError,ValueError):
+        return None
+
+
 class DeletionPreflightBlocked(RuntimeError):
     def __init__(self,reason):
         super().__init__(reason)
@@ -171,6 +189,7 @@ def execute_delete(attempt,*,request,now,fetch_protection,read_record,send_delet
         except RuntimeError: raise DeletionPreflightBlocked('deletion_protection_unavailable') from None
         if retained: raise DeletionPreflightBlocked('deletion_protected')
         if not _record_matches(request,read_record(request)): raise DeletionPreflightBlocked('deletion_arr_changed')
+        size=title_bytes(held.roots['Removal'][0],request.title)
         authorize(); held.verify(identity=identity,fingerprint=fingerprint)
         details=dict(request=asdict(request),media_key=key,title_identity=identity,
             media_fingerprint=list(fingerprint),dispatch_attempts=0,
@@ -206,7 +225,7 @@ def execute_delete(attempt,*,request,now,fetch_protection,read_record,send_delet
         attempt.finish_operation(identifier=identifier,verify_outcome=lambda journal:
             journal['kind']=='arr_delete' and held.verify(absent=True) is None)
         return {'status':'arr_deletion_verified','library':request.library,'media_key':key,
-            'title':request.title,'permanent_deletion_requested':True,'reclaimed_bytes_verified':False}
+            'title':request.title,'permanent_deletion_requested':True,'reclaimed_bytes_verified':False,'size_before_delete':size}
 
 
 def _review(session,read_absence,read_record=None):
