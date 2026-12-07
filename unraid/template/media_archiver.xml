@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Container version="2">
   <Name>media_collection_auditor</Name>
-  <Repository>ghcr.io/nvmagma/media_collection_auditor@sha256:6643d1ddafeac9f4587cc455563728ff4ba943dc338d345f563724383123d5fd</Repository>
+  <Repository>ghcr.io/nvmagma/media_collection_auditor@sha256:a3f5a80b32dc958135c03ed8cea902ce3c63143df721e1dbccebc839ce00b34a</Repository>
   <Registry>https://ghcr.io/</Registry>
   <Project>https://github.com/NVmagma/media_collection_auditor</Project>
   <Overview>Configure Media Collection Auditor in its WebUI. On first start with empty appdata, enter the one-time setup code from the container logs and create a local administrator. Preview and all deletion safeguards default on. Choose a native pool media path for atomic lifecycle moves. No environment file or service credentials are required in this template.</Overview>
