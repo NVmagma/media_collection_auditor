@@ -911,6 +911,31 @@ def jellyfin_held_titles(history, limit=20):
     return held[:limit]
 
 
+@app.get('/title')
+def title_page():
+    """Why one title is where it is, from saved tracking and scan history. Read-only."""
+    from app import protected_titles
+    from app.title_lookup import find_titles, decision_history
+    library, title = request.args.get('library', ''), request.args.get('title', '')
+    if library not in _known_library_names() or not title or len(title) > 255:
+        return Response('Unknown title.', 404)
+    item, rows, error = None, [], None
+    try:
+        try:
+            protected = protected_titles.protected_pairs()
+        except protected_titles.ProtectionUnavailable:
+            protected = None
+        settings, now, state, _run, history = _saved_observations()
+        found = find_titles(state=state, history=history, settings=settings, now=now,
+                            title=title, library=library, protected=protected)['items']
+        item = found[0] if found else None
+        rows = decision_history(history, library, title)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        error = 'Saved tracking could not be read, so nothing is shown.'
+    return render_template('title.html', library=library, title=title, item=item, decisions=rows,
+                           error=error), (503 if error else 200), {'Cache-Control': 'no-store'}
+
+
 @app.get("/")
 def dashboard(initial_workspace="Overview"):
     timings = _Timings()
