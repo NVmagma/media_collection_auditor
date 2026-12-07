@@ -50,6 +50,9 @@ def require_login():
         'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status',
         'integration_bottlenecks','integration_title_lookup','integration_title_search','health'):
         return {'status':'read_only_service'},404
+    if request.endpoint == 'metrics':
+        # Scrapers use the read-only token; dashboard sessions do not apply.
+        return authorize_summary(request.headers.get('Authorization'))
     if request.path.startswith('/api/v1/'):
         # The action token and the read-only token are not interchangeable.
         authorize = authorize_action if request.path.startswith('/api/v1/actions/') else authorize_summary
@@ -821,7 +824,8 @@ def collection_health(state, stages, warnings, config=None):
         if len(locations) > 1:
             issues.append({"library": library, "title": title,
                            "detail": "Folder appears in multiple lifecycle directories: "
-                                     + ", ".join(sorted(locations)) + ". Review manually; no files were moved."})
+                                     + ", ".join(sorted(locations)) + ". Review manually; no files were moved.",
+                           "hint": "Compare the folders and keep one copy, then run a scan."})
     for stage, items in stages.items():
         for item in items:
             if item["library"] not in enabled or item["since"] is not None:
@@ -837,8 +841,8 @@ def collection_health(state, stages, warnings, config=None):
                 detail = (f"{stage}: folder has no tracking timestamp yet; "
                           "no lifecycle tracking record exists. "
                           "Manual review recommended; no dates were changed.")
-            issues.append({"library": item["library"], "title": item["title"],
-                           "detail": detail})
+            issues.append({"library": item["library"], "title": item["title"], "detail": detail,
+                           "hint": "Run a scan. If it stays listed, check the reason shown in Scans."})
     for stage, section in sections.items():
         for key in state.get(section, {}):
             if not isinstance(key, str):
@@ -857,11 +861,14 @@ def collection_health(state, stages, warnings, config=None):
                 elif not any(lib == library for lib, _ in unavailable):
                     detail = f"{stage}: tracking record has no matching folder in readable lifecycle directories"
                     issues.append({"library": library, "title": title, "detail": detail,
-                                   "forget_stage": stage})
+                                   "forget_stage": stage,
+                                   "hint": "If the title was removed on purpose, use Forget this record. "
+                                           "Otherwise restore the folder."})
                     continue
                 else:
                     continue
-                issues.append({"library": library, "title": title, "detail": detail})
+                issues.append({"library": library, "title": title, "detail": detail,
+                               "hint": "Run a scan so tracking catches up with the folder."})
     for key, entry in state.get("arr_sync_pending", {}).items():
         if not isinstance(key, str):
             continue
@@ -873,7 +880,8 @@ def collection_health(state, stages, warnings, config=None):
             continue
         stage = entry.get("stage", "unknown") if isinstance(entry, dict) else "unknown"
         issues.append({"library": library, "title": title,
-                       "detail": f"Radarr/Sonarr sync pending for {stage}"})
+                       "detail": f"Radarr/Sonarr sync pending for {stage}",
+                       "hint": "Check that Radarr/Sonarr is reachable, then run a scan."})
     return sorted(issues, key=lambda item: (item["library"], item["title"].casefold(), item["detail"]))
 
 
@@ -891,6 +899,44 @@ class _Timings:
     def header(self):
         total = sum(duration for _, duration in self.marks)
         return ", ".join([f"{name};dur={duration:.0f}" for name, duration in self.marks] + [f"total;dur={total:.0f}"])
+
+
+def jellyfin_held_titles(history, limit=20):
+    """Titles the most recent scan held because Jellyfin could not confirm their protection."""
+    latest = history[0] if history and isinstance(history[0], dict) else {}
+    held = []
+    for row in latest.get("json_decisions") or ():
+        if isinstance(row, dict) and row.get("reason") == "jellyfin_unavailable":
+            try:
+                held.append(split_media_key(row.get("media_key")))
+            except (ValueError, TypeError, AttributeError):
+                continue
+    return held[:limit]
+
+
+@app.get('/title')
+def title_page():
+    """Why one title is where it is, from saved tracking and scan history. Read-only."""
+    from app import protected_titles
+    from app.title_lookup import find_titles, decision_history
+    library, title = request.args.get('library', ''), request.args.get('title', '')
+    if library not in _known_library_names() or not title or len(title) > 255:
+        return Response('Unknown title.', 404)
+    item, rows, error = None, [], None
+    try:
+        try:
+            protected = protected_titles.protected_pairs()
+        except protected_titles.ProtectionUnavailable:
+            protected = None
+        settings, now, state, _run, history = _saved_observations()
+        found = find_titles(state=state, history=history, settings=settings, now=now,
+                            title=title, library=library, protected=protected)['items']
+        item = found[0] if found else None
+        rows = decision_history(history, library, title)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        error = 'Saved tracking could not be read, so nothing is shown.'
+    return render_template('title.html', library=library, title=title, item=item, decisions=rows,
+                           error=error), (503 if error else 200), {'Cache-Control': 'no-store'}
 
 
 @app.get("/")
@@ -991,7 +1037,7 @@ def dashboard(initial_workspace="Overview"):
     registered_libraries = bool(str({**os.environ, **config}.get("MEDIA_LIBRARIES", "")).strip())
     dashboard_libraries = ([(definition.name, definition.name) for definition in library_definitions]
                            if registered_libraries else [("Movies", "Movies"), ("TV", "TV Shows")])
-    page = render_template("dashboard.html", signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
+    page = render_template("dashboard.html", jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
                            preview=preview, season_holding=season_holding, dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
     timings.mark('render')
     app.logger.info('Dashboard timing: %s', timings.header())
@@ -1289,6 +1335,8 @@ else:
 
 from app.forget_missing_web import create_blueprint as _create_forget_missing_blueprint
 app.register_blueprint(_create_forget_missing_blueprint(is_admin=admin_authorized))
+from app.review_fixes_web import create_blueprint as _create_review_fixes_blueprint
+app.register_blueprint(_create_review_fixes_blueprint(is_admin=admin_authorized))
 
 def _read_saved_state():
     return read_json_dashboard_snapshot(STATE_FILE, require_existing=True).state
@@ -1482,6 +1530,20 @@ def rescue():
         return {"ok": False, "message": "Invalid request."}, 400
     ok, message, status = rescue_title(data.get("library"), data.get("title"), data.get("destination"))
     return {"ok": ok, "message": message}, status
+
+
+@app.get('/metrics')
+def metrics():
+    """Prometheus metrics from saved files. Requires the read-only integration token."""
+    from app.metrics import render
+    try:
+        _settings, _now, state, run, history = _saved_observations()
+        body = render(state=state, history=history, run=run, libraries=_known_library_names(),
+                      revision=(_build_info() or {}).get('revision'))
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        return Response('Saved tracking could not be read.\n', 503, mimetype='text/plain')
+    return Response(body, content_type='text/plain; version=0.0.4; charset=utf-8',
+                    headers={'Cache-Control': 'no-store'})
 
 
 @app.get("/health")

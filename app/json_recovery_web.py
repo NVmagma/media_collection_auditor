@@ -28,6 +28,16 @@ SAFE_REASONS={
     'Tracking changed during review':'Tracking changed while reviewing. Review again.',
 }
 
+NEXT_STEPS={
+    'Arr file removal has not finished':'Check the title folder in Removal for video or unknown files, move them out, then review again.',
+    'Deletion outcome not verified; no retry':'Check the title in Radarr/Sonarr and that it is reachable, then review again.',
+    'Deletion outcome changed':'Wait for Radarr/Sonarr to settle, then review again.',
+    'Deletion stage identity changed':'Confirm the media share is mounted as before, then review again.',
+    'Deletion Arr endpoint changed':'Restore the previous Arr address in Settings, then review again.',
+    'Title location not unique':'Keep only one copy of the title folder, then review again.',
+    'Tracking changed during review':'Review again.',
+}
+
 
 def create_blueprint(is_admin,load_settings=settings_snapshot):
     routes=Blueprint('json_recovery',__name__)
@@ -116,6 +126,9 @@ def create_blueprint(is_admin,load_settings=settings_snapshot):
         except Exception as exc:
             error='The operation could not be verified. The retained journal was not automatically cleared or replayed. Review again before another action.'
             reason=SAFE_REASONS.get(str(exc)) if isinstance(exc,(RuntimeError,ValueError)) else None
-            if reason: error+=' Reason: '+reason
+            if reason:
+                error+=' Reason: '+reason
+                step=NEXT_STEPS.get(str(exc))
+                if step: error+=' Next step: '+step
         return render_template('json_recovery.html',pending=pending,review=review,result=result,error=error), (409 if error else 200), {'Cache-Control':'no-store'}
     return routes

@@ -149,3 +149,15 @@ Jellyfin tags and favorites on these pages are refreshed in a background thread,
 ## Sign-in checks against Jellyfin
 
 A signed-in Jellyfin user is verified against Jellyfin's `/Users/Me`. A good answer is reused for 30 seconds (a refusal for 5), so a page and its background polls make one Jellyfin request, not one each. A user who is disabled or loses administrator rights in Jellyfin loses access within about 30 seconds. Signing out clears the saved check. Local administrator sign-in does not call Jellyfin.
+
+## Review screen fixes
+
+Each Collection health item shows a next step. Titles the last scan held because Jellyfin
+could not confirm protection are listed, and an administrator can ask Jellyfin to rescan its
+libraries (once a minute, not while an auditor scan runs). A rescan never moves or deletes
+media here; Jellyfin applies its own library rules.
+
+## Title history page
+
+`/title?library=&title=` (any signed-in user) shows a title's saved dates, time to the next
+step, protection-list status and its last ten scan decisions. It reads saved files only.

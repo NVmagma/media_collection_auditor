@@ -7,6 +7,7 @@ import requests
 
 _MESSAGES = {
     'scan_blocked_or_uncertain': 'An auditor scan was blocked or ended with an uncertain result. Review Scans and retained operation state before requesting another attempt.',
+    'operation_review_required': 'An auditor operation or tracking problem is waiting for review, and scans are blocked until it is resolved. Open Operation review in the dashboard.',
     'settings_review_required': 'Auditor settings need review. Open Settings and inspect the application or recovery status. No automatic restoration was performed.',
 }
 _TARGETS = (('discord','NOTIFY_DISCORD_WEBHOOK_URL'), ('ntfy','NOTIFY_NTFY_URL'), ('webhook','NOTIFY_WEBHOOK_URL'))
@@ -41,9 +42,9 @@ def _deliver(kind,url,token,payload):
     if kind=='discord':
         options={'json':{'content':payload['message'],'allowed_mentions':{'parse':[]}}}
     elif kind=='ntfy':
-        headers = {'Title': ('Media Auditor notification test'
-                             if payload.get('event') == 'notification_test'
-                             else 'Media Auditor needs review')}
+        headers = {'Title': {'notification_test': 'Media Auditor notification test',
+                             'scan_summary': 'Media Auditor scan summary'}.get(
+                                 payload.get('event'), 'Media Auditor needs review')}
         if token:headers['Authorization']='Bearer '+token
         options={'data':payload['message'].encode('utf-8'),'headers':headers}
     # Do not inherit proxies, follow redirects with credentials, or retry requests.
@@ -91,6 +92,30 @@ class OperationalNotifications:
         if event not in _MESSAGES:return
         with self._lock:
             self._attempted={key:None for key in self._attempted if key[0]!=event}
+
+    def summary(self,settings,*,moved,deleted):
+        """Opt-in counts after a live scan that changed something. No titles, no deduplication."""
+        try:
+            if (not _enabled(settings.get('NOTIFY_SCAN_SUMMARY'))
+                    or _text(settings.get('DRY_RUN','true')).strip().lower()!='false'
+                    or not (moved or deleted)):
+                return 0
+            payload={'schema_version':1,'event':'scan_summary',
+                     'message':f'Auditor scan completed: {moved:d} moved, {deleted:d} deleted. See Scans for details.',
+                     'observed_at':datetime.now(timezone.utc).isoformat(),
+                     'preview':False,'media_actions_authorized':False}
+        except Exception:
+            return 0
+        delivered=0
+        for kind,key in _TARGETS:
+            url=_text(settings.get(key,''))
+            if not url:continue
+            token=_text(settings.get('NOTIFY_NTFY_TOKEN','')) if kind=='ntfy' else ''
+            try:
+                delivered+=bool(self._deliver(kind,url,token,dict(payload)))
+            except Exception:
+                pass
+        return delivered
 
     def emit(self,settings,event):
         try:

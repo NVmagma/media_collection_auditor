@@ -95,6 +95,26 @@
       {% for warning in inventory_warnings %}<p class="muted">{{ warning }}</p>{% endfor %}
       {% endif %}
       <p class="muted">Choose Movies or TV Shows to see their individual lifecycle stages. Activity and History cover both libraries.</p>
+      {% if jellyfin_held %}
+      <div id="jellyfin-held">
+        <p><strong>Held by the last scan because Jellyfin could not confirm protection:</strong></p>
+        <ul>{% for library, title in jellyfin_held %}<li>{{ library }} · {{ title }}</li>{% endfor %}</ul>
+        <p class="muted">A common cause is an old duplicate entry in Jellyfin after a folder move. A library scan clears it.</p>
+      </div>
+      {% endif %}
+      {% if viewer.admin and review_fix_csrf %}<p><button type="button" id="jellyfin-rescan" data-csrf="{{ review_fix_csrf }}">Ask Jellyfin to rescan libraries</button> <span id="jellyfin-rescan-result" role="status" aria-live="polite"></span></p>
+      <script>
+      document.getElementById('jellyfin-rescan').addEventListener('click', async function () {
+        var b = this, out = document.getElementById('jellyfin-rescan-result');
+        b.disabled = true; out.textContent = 'Asking Jellyfin…';
+        try {
+          var r = await fetch('/api/jellyfin-rescan', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({csrf: b.dataset.csrf})});
+          out.textContent = (await r.json()).message;
+        } catch (e) { out.textContent = 'The request could not be sent.'; }
+        b.disabled = false;
+      });
+      </script>{% endif %}
       <details id="health-findings" open>
         <summary>Collection health · {{ health_issues|length }} item(s) needing review</summary>
         <p class="muted">Read-only comparison of media folders, tracking timestamps, and pending Arr updates. A newly moved title may appear here until the next audit.</p>
@@ -102,7 +122,7 @@
         {% if health_issues %}
         <ul>{% for issue in health_issues %}
           <li><strong>{{ issue.library }} · {{ issue.title }}</strong>: {{ issue.detail }}
-          {% if viewer.admin and issue.forget_stage and forget_csrf %}<button type="button" class="forget-missing" data-library="{{ issue.library }}" data-title="{{ issue.title }}" data-stage="{{ issue.forget_stage }}" data-csrf="{{ forget_csrf }}">Forget this record</button>{% endif %}</li>
+          {% if viewer.admin and issue.forget_stage and forget_csrf %}<button type="button" class="forget-missing" data-library="{{ issue.library }}" data-title="{{ issue.title }}" data-stage="{{ issue.forget_stage }}" data-csrf="{{ forget_csrf }}">Forget this record</button>{% endif %}{% if issue.hint %}<br><span class="muted">Next step: {{ issue.hint }}</span>{% endif %}</li>
         {% endfor %}</ul>
         {% else %}<p class="muted">No discrepancies found in readable directories.</p>{% endif %}
       </details>
@@ -172,7 +192,7 @@
         {% if items %}
         <div class="table-wrap"><table><thead><tr><th>Title</th><th>Tracked since</th>{% if stage == 'Removal' %}<th>Days left</th>{% if viewer.admin %}<th>Rescue</th>{% endif %}{% endif %}</tr></thead><tbody>
           {% for item in items %}
-          <tr data-media-title="{{ item.title }}"><td><a class="media-title-link" href="{{ url_for('jellyfin_link', library=item.library, title=item.title) }}" target="_blank" rel="noopener noreferrer"><strong>{{ item.title }}</strong></a><button type="button" class="inspect-title" aria-expanded="false" aria-controls="title-inspector">Details</button><details class="media-detail-source"><summary>Why this stage?</summary><p>{{ item.reason }}</p><p><strong>Jellyfin:</strong> {% if item.jellyfin_signals is none %}Unknown / not matched{% else %}{% set sig = item.jellyfin_signals %}{% if sig.protected %}<strong>keep-forever (all seasons protected)</strong> {% endif %}{% if sig.keep %}keep {% endif %}{% if sig.keep_all and not sig.protected %}keep-all-seasons {% endif %}{% if sig.disliked %}not-at-all {% endif %}{% if sig.favorite %}Favorited {% endif %}{% if not sig.protected and not sig.keep and not sig.keep_all and not sig.disliked and not sig.favorite %}No lifecycle tags{% endif %}{% endif %}</p><p><strong>Decision:</strong> {{ item.decision_reason }} {% if item.decision == "unknown" %}(Jellyfin signals are not loaded on this dashboard.){% endif %}</p><p>Tracked: {{ item.elapsed_days if item.elapsed_days is not none else "Unknown" }} days{% if item.next_review_date %} · Next timer review: {{ item.next_review_display }}{% endif %}{% if item.deadline_days is not none %} · {{ item.deadline_days }} days remaining{% endif %}</p></details></td><td><span title="{{ item.since_basis }}">{{ item.since_display }}</span></td>
+          <tr data-media-title="{{ item.title }}"><td><a class="media-title-link" href="{{ url_for('jellyfin_link', library=item.library, title=item.title) }}" target="_blank" rel="noopener noreferrer"><strong>{{ item.title }}</strong></a><button type="button" class="inspect-title" aria-expanded="false" aria-controls="title-inspector">Details</button><details class="media-detail-source"><summary>Why this stage?</summary><p>{{ item.reason }}</p><p><strong>Jellyfin:</strong> {% if item.jellyfin_signals is none %}Unknown / not matched{% else %}{% set sig = item.jellyfin_signals %}{% if sig.protected %}<strong>keep-forever (all seasons protected)</strong> {% endif %}{% if sig.keep %}keep {% endif %}{% if sig.keep_all and not sig.protected %}keep-all-seasons {% endif %}{% if sig.disliked %}not-at-all {% endif %}{% if sig.favorite %}Favorited {% endif %}{% if not sig.protected and not sig.keep and not sig.keep_all and not sig.disliked and not sig.favorite %}No lifecycle tags{% endif %}{% endif %}</p><p><strong>Decision:</strong> {{ item.decision_reason }} {% if item.decision == "unknown" %}(Jellyfin signals are not loaded on this dashboard.){% endif %}</p><p>Tracked: {{ item.elapsed_days if item.elapsed_days is not none else "Unknown" }} days{% if item.next_review_date %} · Next timer review: {{ item.next_review_display }}{% endif %}{% if item.deadline_days is not none %} · {{ item.deadline_days }} days remaining{% endif %}</p><p><a href="{{ url_for('title_page', library=item.library, title=item.title) }}">Timeline and scan decisions</a></p></details></td><td><span title="{{ item.since_basis }}">{{ item.since_display }}</span></td>
             {% if stage == 'Removal' %}<td>{{ item.days_left if item.days_left is not none else 'Unknown' }}</td>
             {% if viewer.admin %}<td><select class="rescue-choice" data-library="{{ item.library }}" data-title="{{ item.title }}"><option value="">Choose action…</option><option value="keep">Move to Keep</option><option value="holding">Return to Holding</option></select></td>{% endif %}{% endif %}
           </tr>
@@ -184,7 +204,7 @@
             <a class="media-poster-placeholder media-poster-link" href="{{ url_for('jellyfin_link', library=item.library, title=item.title) }}" target="_blank" rel="noopener noreferrer" title="Open {{ item.title }} in Jellyfin"><span>{{ 'TV' if item.library == 'TV' else 'MOVIE' }}</span><img loading="lazy" alt="" src="{{ url_for('poster', library=item.library, title=item.title) }}" onerror="this.remove()"></a>
             <div class="media-poster-info">
               <h4><a class="media-title-link" href="{{ url_for('jellyfin_link', library=item.library, title=item.title) }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h4>
-              <span class="media-stage-label">{{ stage }}</span><button type="button" class="inspect-title" aria-expanded="false" aria-controls="title-inspector">Details</button><details class="media-detail-source"><summary>Why this stage?</summary><p>{{ item.reason }}</p><p><strong>Jellyfin:</strong> {% if item.jellyfin_signals is none %}Unknown / not matched{% else %}{% set sig = item.jellyfin_signals %}{% if sig.protected %}<strong>keep-forever (all seasons protected)</strong> {% endif %}{% if sig.keep %}keep {% endif %}{% if sig.keep_all and not sig.protected %}keep-all-seasons {% endif %}{% if sig.disliked %}not-at-all {% endif %}{% if sig.favorite %}Favorited {% endif %}{% if not sig.protected and not sig.keep and not sig.keep_all and not sig.disliked and not sig.favorite %}No lifecycle tags{% endif %}{% endif %}</p><p><strong>Decision:</strong> {{ item.decision_reason }} {% if item.decision == "unknown" %}(Jellyfin signals are not loaded on this dashboard.){% endif %}</p><p>Tracked: {{ item.elapsed_days if item.elapsed_days is not none else "Unknown" }} days{% if item.deadline_days is not none %} · {{ item.deadline_days }} days until stage deadline{% endif %}</p></details>
+              <span class="media-stage-label">{{ stage }}</span><button type="button" class="inspect-title" aria-expanded="false" aria-controls="title-inspector">Details</button><details class="media-detail-source"><summary>Why this stage?</summary><p>{{ item.reason }}</p><p><strong>Jellyfin:</strong> {% if item.jellyfin_signals is none %}Unknown / not matched{% else %}{% set sig = item.jellyfin_signals %}{% if sig.protected %}<strong>keep-forever (all seasons protected)</strong> {% endif %}{% if sig.keep %}keep {% endif %}{% if sig.keep_all and not sig.protected %}keep-all-seasons {% endif %}{% if sig.disliked %}not-at-all {% endif %}{% if sig.favorite %}Favorited {% endif %}{% if not sig.protected and not sig.keep and not sig.keep_all and not sig.disliked and not sig.favorite %}No lifecycle tags{% endif %}{% endif %}</p><p><strong>Decision:</strong> {{ item.decision_reason }} {% if item.decision == "unknown" %}(Jellyfin signals are not loaded on this dashboard.){% endif %}</p><p>Tracked: {{ item.elapsed_days if item.elapsed_days is not none else "Unknown" }} days{% if item.deadline_days is not none %} · {{ item.deadline_days }} days until stage deadline{% endif %}</p><p><a href="{{ url_for('title_page', library=item.library, title=item.title) }}">Timeline and scan decisions</a></p></details>
               <p>Tracked since: <span title="{{ item.since_basis }}">{{ item.since_display }}</span></p>
               {% if stage == 'Removal' %}
               <p>Days left: {{ item.days_left if item.days_left is not none else 'Unknown' }}</p>
