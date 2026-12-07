@@ -2,9 +2,9 @@ name: Python safety checks
 
 on:
   push:
-    branches: [main, staging, feature/unraid, feature/interface-api]
+    branches: [main, staging]
   pull_request:
-    branches: [main, staging, feature/unraid, feature/interface-api]
+    branches: [main, staging]
   workflow_dispatch:
 
 permissions:

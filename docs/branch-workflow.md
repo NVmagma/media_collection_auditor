@@ -1,9 +1,9 @@
 # Branch and release workflow
 
-`main` contains the release source. Maintainer development has used
-`feature/unraid` and topic branches; historical branches can diverge substantially
-from `main`. Start new work from the current released baseline and review it in a
-pull request. Preserve persistent state compatibility and keep commits focused.
+`main` contains the release source. Start new work on a topic branch from
+`staging` and open a pull request into `staging`. Release with a `staging` ->
+`main` merge-commit pull request. Preserve persistent state compatibility and keep
+commits focused.
 
 ## Checks
 
