@@ -12,6 +12,7 @@
       {% endfor %}
     </nav>
     <nav class="side-nav sidebar-tools" aria-label="Application tools">
+      <a href="/next-scan" aria-label="Next scan" {% if sidebar_page == 'upcoming' %}class="active" aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">☾</span><span class="nav-label">Next scan</span></a>
       <a href="/logs" aria-label="Activity Logs" {% if sidebar_page == 'logs' %}class="active" aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Activity Logs</span></a>
       {% if viewer.admin %}
       <a href="/action-requests" aria-label="Action requests" {% if sidebar_page == 'actions' %}class="active" aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label">Action requests{% if action_requests_pending %} ({{ action_requests_pending }}){% endif %}</span></a>

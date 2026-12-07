@@ -1,0 +1,72 @@
+"""The Next scan page, with a one-click way to protect a title before it runs."""
+import hmac
+import secrets
+import time
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from flask import Blueprint, g, render_template, request, session
+
+from app import protected_titles
+from app.json_worker_cycle import stage_paths
+from app.upcoming import due_titles, folder_size, scan_time
+
+LIMIT = 100
+SIZE_LIMIT = 20
+
+
+def create_blueprint(*, is_admin, observations):
+    bp = Blueprint('upcoming', __name__)
+
+    @bp.get('/next-scan')
+    def page():
+        data, error = None, None
+        try:
+            protected = protected_titles.protected_pairs()
+            settings, now, state, run, history = observations()
+            run = run or {}
+            zone = ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
+            at = scan_time(run.get('next_run'), now, zone)
+            groups = due_titles(state=state, history=history, settings=settings, at=at, protected=protected)
+            totals = {name: len(rows) for name, rows in groups.items()}
+            deadline = time.monotonic() + 3
+            for row in groups['delete'][:SIZE_LIMIT]:
+                try:
+                    path = stage_paths(settings, row['library'])[0]['Removal'] + '/' + row['title']
+                    size = folder_size(path, deadline)
+                except (OSError, RuntimeError, ValueError, KeyError):
+                    size = None
+                row['size'] = None if size is None else f'{size / 1e9:.1f} GB'
+            data = {'at': at.strftime('%Y-%m-%d %H:%M'), 'totals': totals,
+                    'groups': {name: rows[:LIMIT] for name, rows in groups.items()},
+                    'preview': run.get('execution_mode') != 'scheduled_live_moves',
+                    'deletion': run.get('permanent_deletion_authorized') is True,
+                    'moves': run.get('maximum_actions'), 'deletions': run.get('per_library_deletion_limit', 1)}
+        except protected_titles.ProtectionUnavailable:
+            error = 'The protection list could not be read, so live scans are paused and nothing is listed.'
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+            error = 'Saved tracking or settings could not be read, so nothing is listed.'
+        token = session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if is_admin() else None
+        return render_template('upcoming.html', data=data, error=error, csrf=token), (503 if error else 200), \
+            {'Cache-Control': 'no-store'}
+
+    @bp.post('/api/protect-title')
+    def protect():
+        if not is_admin():
+            return {'ok': False, 'message': 'Administrator access required.'}, 403
+        body = request.get_json(silent=True)
+        token = body.get('csrf') if isinstance(body, dict) else None
+        origin = request.headers.get('Origin')
+        if (not origin or urlsplit(origin).netloc != request.host or not isinstance(token, str)
+                or not session.get('upcoming_csrf')
+                or not hmac.compare_digest(token.encode(), session['upcoming_csrf'].encode())):
+            return {'ok': False, 'message': 'Invalid request. Reload the page.'}, 403
+        try:
+            user = getattr(g, 'user', None) or {}
+            protected_titles.add(body.get('library'), body.get('title'), by=user.get('name') or 'administrator',
+                                 note='Protected from the Next scan page')
+        except protected_titles.ProtectionRefused:
+            return {'ok': False, 'message': 'Could not protect the title; nothing was changed.'}, 409
+        return {'ok': True, 'message': 'Protected.'}
+
+    return bp

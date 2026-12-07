@@ -161,3 +161,9 @@ media here; Jellyfin applies its own library rules.
 
 `/title?library=&title=` (any signed-in user) shows a title's saved dates, time to the next
 step, protection-list status and its last ten scan decisions. It reads saved files only.
+
+## Next scan page
+
+`/next-scan` lists titles whose timers will have run out by the next scheduled scan, those the
+last scan held, and (for the first 20 deletion candidates) approximate folder size. It is an
+estimate from saved dates. Administrators can add a title to the auditor protection list there.
