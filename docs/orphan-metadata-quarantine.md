@@ -29,6 +29,10 @@ For a live quarantine, all of the following must be true:
   result from an incomplete request is not absence. Any remaining matching
   Jellyfin record, even an old protected record, prevents quarantine until the
   library is refreshed and absence can actually be verified.
+- One exception for TV: Jellyfin keeps listing a show after its last episode is
+  gone. That entry counts as absent only when every user's reply lists no episode
+  or video under it, and the show is not a favorite, tagged keep or keep-all, or
+  protected. Movies get no such exception.
 - The same folder identity, contents and stage remain unchanged across live
   observations at least **24 hours apart**. Changes reset that observation clock.
   A video returning or a service becoming unavailable clears cleanup eligibility.
@@ -116,3 +120,6 @@ operations. Search, library filtering and 25-row pagination are available.
 Invalid/unreadable tracking shows an unavailable message rather than an apparently
 clean empty list. No private settings, fingerprints, raw service payloads or
 archived lifecycle clocks are included in the page.
+
+Jellyfin chapter exports (`*_chapters.xml` directly inside a `.chapters` folder) count as
+metadata. Any other XML file is still unknown and blocks cleanup.

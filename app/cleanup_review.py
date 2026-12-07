@@ -16,7 +16,7 @@ NEXT_STEPS = {
     'no_video_unknown_files': 'Check the folder for unrecognised files and move or remove them, then scan.',
     'no_video': 'Check the folder: add the video back or remove the leftovers yourself.',
     'orphan_arr_unverified': 'Check that Radarr/Sonarr is reachable, then scan.',
-    'orphan_jellyfin_unverified': 'Run a Jellyfin library scan, then run a scan here.',
+    'orphan_jellyfin_unverified': 'Jellyfin still lists it. Check for a favorite or keep tag, or run a Jellyfin library scan, then scan here.',
     'orphan_cleanup_disabled': 'Turn on metadata quarantine in Safety settings to let live scans set these aside.',
     'orphan_metadata': 'Leave it for the next live scan, with metadata quarantine turned on.',
     'orphan_observation_wait': 'No action. It needs unchanged observations 24 hours apart.',

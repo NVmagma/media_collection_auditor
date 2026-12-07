@@ -842,6 +842,7 @@ def collection_health(state, stages, warnings, config=None):
                           "no lifecycle tracking record exists. "
                           "Manual review recommended; no dates were changed.")
             issues.append({"library": item["library"], "title": item["title"], "detail": detail,
+                           "untracked": True,
                            "hint": "Run a scan. If it stays listed, check the reason shown in Scans."})
     for stage, section in sections.items():
         for key in state.get(section, {}):
@@ -937,6 +938,25 @@ def title_page():
         error = 'Saved tracking could not be read, so nothing is shown.'
     return render_template('title.html', library=library, title=title, item=item, decisions=rows,
                            error=error), (503 if error else 200), {'Cache-Control': 'no-store'}
+
+
+def explain_untracked(issues, history):
+    """Replace the general advice on untracked folders with what the latest scan recorded."""
+    from app.cleanup_review import NEXT_STEPS
+    from app.scan_details import REASONS
+    latest = history[0] if history and isinstance(history[0], dict) else {}
+    reasons = {}
+    for row in latest.get("json_decisions") or ():
+        if isinstance(row, dict):
+            try:
+                reasons[split_media_key(row.get("media_key"))] = row.get("reason")
+            except (ValueError, TypeError, AttributeError):
+                continue
+    for issue in issues:
+        code = reasons.get((issue["library"], issue["title"])) if issue.get("untracked") else None
+        if code in REASONS:
+            issue["hint"] = " ".join(filter(None, ("Last scan: " + REASONS[code], NEXT_STEPS.get(code))))
+    return issues
 
 
 @app.get("/")
@@ -1042,6 +1062,7 @@ def dashboard(initial_workspace="Overview"):
         from app.future_files import future_dated_titles
         future_dated = future_dated_titles(history, {**os.environ, **config})
         timings.mark('future_files')
+    explain_untracked(health_issues, history)
     page = render_template("dashboard.html", future_dated=future_dated, jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
                            preview=preview, season_holding=season_holding, dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
     timings.mark('render')
