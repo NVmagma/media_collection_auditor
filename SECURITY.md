@@ -31,8 +31,7 @@ access but can expose collection information to dashboard viewers.
 
 GitHub Actions runs dependency auditing and runtime-image vulnerability scanning
 on relevant changes, on demand, and weekly. Dependabot is configured to propose
-updates against `feature/unraid`; maintainers must bring applicable fixes into the
-current release lineage. Scanner findings require package/version triage and
+version updates against `staging`, which reach `main` with the next release. Scanner findings require package/version triage and
 regression verification. Review actively exploited or critical issues promptly.
 
 Do not automatically deploy dependency changes. Test media operations against

@@ -1,9 +1,8 @@
 # Contributing
 
-Start from the released `main` branch and open a focused pull request. The
-maintainer uses `feature/unraid` as a development branch; an older checkout of
-that branch may predate the current release, so compare it with `main` before
-building on it. Public contributions can use a topic branch in a fork.
+Start from the `staging` branch and open a focused pull request against it.
+`main` holds released source. Public contributions can use a topic branch in a
+fork.
 
 Report reproducible bugs through GitHub Issues. Include the image tag/revision,
 relevant enabled settings, expected behavior, actual behavior, and redacted scan
