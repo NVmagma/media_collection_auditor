@@ -10,6 +10,20 @@ BLOCKERS = {
     'orphan_cleanup_disabled','orphan_observation_wait','orphan_quarantine_ready','orphan_recheck_blocked',
 }
 
+NEXT_STEPS = {
+    'no_video_arr_managed': 'Radarr/Sonarr still tracks this title. Remove it there (or let it download), then scan.',
+    'orphan_keep_preserved': 'Kept titles are never cleaned. Delete the folder yourself if you no longer want it.',
+    'no_video_unknown_files': 'Check the folder for unrecognised files and move or remove them, then scan.',
+    'no_video': 'Check the folder: add the video back or remove the leftovers yourself.',
+    'orphan_arr_unverified': 'Check that Radarr/Sonarr is reachable, then scan.',
+    'orphan_jellyfin_unverified': 'Run a Jellyfin library scan, then run a scan here.',
+    'orphan_cleanup_disabled': 'Turn on metadata quarantine in Safety settings to let live scans set these aside.',
+    'orphan_metadata': 'Leave it for the next live scan, with metadata quarantine turned on.',
+    'orphan_observation_wait': 'No action. It needs unchanged observations 24 hours apart.',
+    'orphan_quarantine_ready': 'No action. A live scan can quarantine it.',
+    'orphan_recheck_blocked': 'Review the title in Scans, then run another scan.',
+}
+
 
 def review(state, history, *, view='observing', query='', library='all', page=1, libraries=('Movies','TV')):
     if (view not in ('observing','blocked','quarantined') or library not in ('all',*libraries)
@@ -47,7 +61,8 @@ def review(state, history, *, view='observing', query='', library='all', page=1,
             details,partial=recorded_details(record)
             latest=instant(record['started_at']).isoformat()
             keys={(row['library'],row['title']) for row in observing}
-            blocked=[dict(title=row['title'],library=row['library'],stage=row['stage'],reason=row['reason'])
+            blocked=[dict(title=row['title'],library=row['library'],stage=row['stage'],reason=row['reason'],
+                          next_step=NEXT_STEPS.get(row['reason_code'], ''))
                      for row in details if row['reason_code'] in BLOCKERS and row['outcome']!='quarantined'
                      and (row['library'],row['title']) not in keys]
         except (ValueError,TypeError,KeyError):
