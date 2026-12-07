@@ -1,0 +1,63 @@
+from datetime import datetime, timedelta
+
+from flask import Flask
+
+from app import protected_titles
+from app.media_libraries import media_key_for
+from app.upcoming import due_titles, folder_size
+from app.upcoming_web import create_blueprint
+
+NOW = datetime(2026, 1, 31, 10)
+
+
+def key(title):
+    return media_key_for('Movies', title)
+
+
+def test_due_titles_split_by_outcome():
+    old, new = (NOW - timedelta(days=40)).isoformat(), (NOW - timedelta(days=1)).isoformat()
+    state = {'first_seen': {key('Fresh'): new, key('Old'): old}, 'in_removal': {key('Gone'): old, key('Saved'): old}}
+    groups = due_titles(state=state, history=[], settings={'ENABLE_MOVIES': 'true'}, at=NOW,
+                        protected={('Movies', 'Saved')})
+    assert [row['title'] for row in groups['holding']] == ['Old']
+    assert [row['title'] for row in groups['delete']] == ['Gone']
+    assert [row['title'] for row in groups['protected']] == ['Saved']
+
+
+def test_folder_size_is_complete_or_unknown(tmp_path):
+    (tmp_path / 'sub').mkdir()
+    (tmp_path / 'sub' / 'a.mkv').write_bytes(b'12345')
+    assert folder_size(str(tmp_path), float('inf')) == 5
+    assert folder_size(str(tmp_path), -1) is None
+    assert folder_size(str(tmp_path / 'missing'), float('inf')) is None
+
+
+def test_protect_requires_admin_origin_and_token(monkeypatch, tmp_path):
+    monkeypatch.setattr(protected_titles, 'PROTECTED_FILE', tmp_path / 'protected.json')
+    admin = [False]
+    app = Flask(__name__)
+    app.secret_key = 'synthetic'
+    app.register_blueprint(create_blueprint(is_admin=lambda: admin[0], observations=lambda: None))
+    client = app.test_client()
+    with client.session_transaction() as saved:
+        saved['upcoming_csrf'] = 'token'
+    def post(token='token', origin='http://localhost'):
+        return client.post('/api/protect-title', headers={'Origin': origin},
+                           json={'csrf': token, 'library': 'Movies', 'title': 'Old'}).status_code
+    assert post() == 403
+    admin[0] = True
+    assert post(token='no') == 403 and post(origin='http://elsewhere') == 403
+    assert protected_titles.protected_pairs() == frozenset()
+    assert post() == 200
+    assert protected_titles.protected_pairs() == {('Movies', 'Old')}
+
+
+def test_title_skipped_by_last_scan_is_listed_as_held():
+    old = (NOW - timedelta(days=40)).isoformat()
+    record = {'worker_mode': 'json_serialized', 'result': 'completed', 'title_details': {
+        'schema_version': 1, 'total_records': 1, 'items': [{'library': 'Movies', 'title': 'Stuck', 'stage': 'Waiting',
+            'destination': None, 'reason_code': 'jellyfin_unavailable', 'outcome': 'skipped'}]}}
+    groups = due_titles(state={'first_seen': {key('Stuck'): old}}, history=[record],
+                        settings={'ENABLE_MOVIES': 'true'}, at=NOW, protected=set())
+    assert [row['title'] for row in groups['held']] == ['Stuck'] and not groups['holding']
+    assert 'Jellyfin' in groups['held'][0]['note']
