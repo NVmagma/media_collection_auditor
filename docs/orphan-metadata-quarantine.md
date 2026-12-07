@@ -116,3 +116,6 @@ operations. Search, library filtering and 25-row pagination are available.
 Invalid/unreadable tracking shows an unavailable message rather than an apparently
 clean empty list. No private settings, fingerprints, raw service payloads or
 archived lifecycle clocks are included in the page.
+
+Jellyfin chapter exports (`*_chapters.xml` directly inside a `.chapters` folder) count as
+metadata. Any other XML file is still unknown and blocks cleanup.

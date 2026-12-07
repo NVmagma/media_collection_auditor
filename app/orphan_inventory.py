@@ -45,6 +45,11 @@ def apple_double(directory,name,expected):
     finally:os.close(child)
 
 
+def chapter_file(base,name):
+    """Jellyfin's chapter export: only *_chapters.xml directly inside a .chapters folder."""
+    return Path(base).name=='.chapters' and name.lower().endswith('_chapters.xml')
+
+
 def inspect_fd(fd):
     root=os.fstat(fd); mount=read_fd_mount_id(fd); started=monotonic(); rows=[]; unknown=False
     seen=set(); file_count=0; total_bytes=0
@@ -66,7 +71,8 @@ def inspect_fd(fd):
                 # A verified resource-fork sidecar is metadata; the .mkv data file is separate.
                 if not resource_fork and Path(name).suffix.lower() in VIDEO_SUFFIXES:
                     return {'status':'video_present','identity':[root.st_dev,root.st_ino]}
-                known_sidecar=resource_fork or name.lower() in HOUSEKEEPING or Path(name).suffix.lower() in SIDECAR_SUFFIXES
+                chapters=chapter_file(base,name)
+                known_sidecar=resource_fork or chapters or name.lower() in HOUSEKEEPING or Path(name).suffix.lower() in SIDECAR_SUFFIXES
                 if known_sidecar and not resource_fork and item.st_nlink==1 and item.st_size<=16*1024*1024:
                     child=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
                     try:
@@ -82,7 +88,7 @@ def inspect_fd(fd):
                         return {'status':'video_present','identity':[root.st_dev,root.st_ino]}
                 file_count+=1;total_bytes+=item.st_size
                 if (item.st_nlink!=1 or item.st_size>16*1024*1024 or total_bytes>64*1024*1024
-                        or not resource_fork and name.lower() not in HOUSEKEEPING and Path(name).suffix.lower() not in SIDECAR_SUFFIXES):
+                        or not known_sidecar):
                     unknown=True
             rows.append([base,name,item.st_dev,item.st_ino,item.st_mode,item.st_size,item.st_mtime_ns,item.st_ctime_ns])
         end=os.fstat(directory)
