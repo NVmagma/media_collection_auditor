@@ -50,6 +50,9 @@ def require_login():
         'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status',
         'integration_bottlenecks','integration_title_lookup','integration_title_search','health'):
         return {'status':'read_only_service'},404
+    if request.endpoint == 'metrics':
+        # Scrapers use the read-only token; dashboard sessions do not apply.
+        return authorize_summary(request.headers.get('Authorization'))
     if request.path.startswith('/api/v1/'):
         # The action token and the read-only token are not interchangeable.
         authorize = authorize_action if request.path.startswith('/api/v1/actions/') else authorize_summary
@@ -1527,6 +1530,20 @@ def rescue():
         return {"ok": False, "message": "Invalid request."}, 400
     ok, message, status = rescue_title(data.get("library"), data.get("title"), data.get("destination"))
     return {"ok": ok, "message": message}, status
+
+
+@app.get('/metrics')
+def metrics():
+    """Prometheus metrics from saved files. Requires the read-only integration token."""
+    from app.metrics import render
+    try:
+        _settings, _now, state, run, history = _saved_observations()
+        body = render(state=state, history=history, run=run, libraries=_known_library_names(),
+                      revision=(_build_info() or {}).get('revision'))
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        return Response('Saved tracking could not be read.\n', 503, mimetype='text/plain')
+    return Response(body, content_type='text/plain; version=0.0.4; charset=utf-8',
+                    headers={'Cache-Control': 'no-store'})
 
 
 @app.get("/health")
