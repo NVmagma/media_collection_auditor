@@ -14,5 +14,6 @@
 <nav aria-label="Result pages">{% if listing.page > 1 %}<a href="{{ url_for('backups.page',page=listing.page-1) }}">Previous</a>{% endif %}{% if listing.page < listing.pages %}<a href="{{ url_for('backups.page',page=listing.page+1) }}">Next</a>{% endif %}</nav>
 {% endif %}
 <p class="muted">Verification checks the selected snapshot, not current-state freshness. Test restore copy writes a new private directory under <code>.auditor-backups/.restore-tests</code> and compares bytes. It does not start a worker, test live recovery, replace current files, clear pending operations, or contact media services.</p>
+<p class="muted">Weekly automatic backups can be turned on in <a href="/settings">Settings</a>; they run after the daily scan.</p>
 <p class="muted">No automatic retention or deletion. Up to 100 backup directories and 100 test copies are retained; reaching the limit requires manual review. There is no active restore or purge control on this page.</p>
 </section></main></div></body></html>

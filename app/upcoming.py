@@ -45,6 +45,14 @@ def due_titles(*, state, history, settings, at, protected):
     return groups
 
 
+def freed_total(history):
+    """(bytes, deletions) from recorded scans that measured what they deleted."""
+    rows = [row for row in history if isinstance(row, dict) and type(row.get('freed_bytes')) is int
+            and row['freed_bytes'] > 0]
+    return (sum(row['freed_bytes'] for row in rows),
+            sum(row.get('deletions_completed') or 0 for row in rows))
+
+
 def folder_size(path, deadline, clock=time.monotonic):
     """Bytes in a title folder, or None when it cannot be measured completely in time."""
     total, pending = 0, [path]

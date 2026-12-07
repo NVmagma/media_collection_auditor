@@ -56,3 +56,10 @@ For the same rehearsal on a Linux Docker host, use the [isolated JSON worker lab
 with an image built from the fixture checkout's revision. The lab uses new state
 and media directories and runs in a container with networking disabled except
 for internal loopback.
+
+## Weekly automatic backups
+
+Off by default (`AUTO_BACKUP_ENABLED`). After a scheduled scan, if the newest verified backup is
+about a week old, the worker creates one and a restore-test copy. Nothing is deleted, so the
+100-packet and 100-test limits are reached after under two years; the backup then fails and, with
+operational alerts on, sends `backup_failed`. Copies stay on the same storage as the app.
