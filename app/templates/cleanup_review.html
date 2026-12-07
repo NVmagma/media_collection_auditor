@@ -18,7 +18,7 @@
 {% if result['items'] %}<div class="table-wrap"><table><thead><tr><th>Title</th><th>Library / stage</th>{% if result.view == 'observing' %}<th>Recorded interval</th><th>Last observation</th><th>Review</th>{% elif result.view == 'blocked' %}<th>Recorded reason</th>{% else %}<th>Recorded time</th><th>Original location</th><th>Retained quarantine location</th>{% endif %}</tr></thead><tbody>
 {% for row in result['items'] %}<tr><td>{{ row.title }}</td><td>{{ row.library }} · {{ row.stage }}</td>
 {% if result.view == 'observing' %}<td>{{ row.hours }} / 24 hours<br><span class="muted">First: {{ display_time(row.first) }}</span></td><td>{{ display_time(row.last) }}</td><td>{{ row.reason }}</td>
-{% elif result.view == 'blocked' %}<td>{{ row.reason }}</td>
+{% elif result.view == 'blocked' %}<td>{{ row.reason }}{% if row.next_step %}<br><span class="muted">Next step: {{ row.next_step }}</span>{% endif %}</td>
 {% else %}<td>{{ display_time(row.observed) }}</td><td>{{ row.original }}</td><td>{{ row.location or 'Location was not recorded; do not infer it from current settings.' }}<br><span class="muted">Recovery ID: {{ row.archive }}</span></td>{% endif %}</tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="empty">No matching recorded entries. This does not confirm current folders are clean.</p>{% endif %}
 <nav aria-label="Result pages">{% if result.page > 1 %}<a href="{{ page_url(result.page-1) }}">Previous</a>{% endif %}{% if result.page < result.pages %}<a href="{{ page_url(result.page+1) }}">Next</a>{% endif %}</nav>

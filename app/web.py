@@ -1037,7 +1037,12 @@ def dashboard(initial_workspace="Overview"):
     registered_libraries = bool(str({**os.environ, **config}.get("MEDIA_LIBRARIES", "")).strip())
     dashboard_libraries = ([(definition.name, definition.name) for definition in library_definitions]
                            if registered_libraries else [("Movies", "Movies"), ("TV", "TV Shows")])
-    page = render_template("dashboard.html", jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
+    future_dated = []
+    if initial_workspace == 'Review' and admin_authorized():
+        from app.future_files import future_dated_titles
+        future_dated = future_dated_titles(history, {**os.environ, **config})
+        timings.mark('future_files')
+    page = render_template("dashboard.html", future_dated=future_dated, jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
                            preview=preview, season_holding=season_holding, dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
     timings.mark('render')
     app.logger.info('Dashboard timing: %s', timings.header())

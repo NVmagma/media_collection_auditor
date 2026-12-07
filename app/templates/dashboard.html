@@ -95,6 +95,16 @@
       {% for warning in inventory_warnings %}<p class="muted">{{ warning }}</p>{% endfor %}
       {% endif %}
       <p class="muted">Choose Movies or TV Shows to see their individual lifecycle stages. Activity and History cover both libraries.</p>
+      {% if future_dated and viewer.admin %}
+      <div id="future-dated">
+        <p><strong>Skipped by the last scan because files are dated in the future:</strong></p>
+        <ul>{% for show in future_dated %}<li>{{ show.library }} · {{ show.title }} ({{ show.stage }}): <code>{{ show.folder }}</code>
+          {% if show.files %}<ul>{% for name, date in show.files %}<li>{{ name }} · {{ date }}</li>{% endfor %}</ul>{% if show.total > show.files|length %}<span class="muted">and {{ show.total - show.files|length }} more</span>{% endif %}
+          {% elif show.complete %}<br><span class="muted">No future-dated files now. Run a scan to recheck.</span>{% endif %}
+          {% if not show.complete %}<br><span class="muted">The folder could not be read completely.</span>{% endif %}</li>{% endfor %}</ul>
+        <p class="muted">Next step: correct the dates where the files are stored (for example with <code>touch</code>), then run a scan. That makes the show count as recently changed, so its waiting time starts over. The auditor does not change media files.</p>
+      </div>
+      {% endif %}
       {% if jellyfin_held %}
       <div id="jellyfin-held">
         <p><strong>Held by the last scan because Jellyfin could not confirm protection:</strong></p>
