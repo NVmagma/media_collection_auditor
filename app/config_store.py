@@ -249,7 +249,7 @@ FIELD_HELP = {
   ],
   "AUTO_BACKUP_ENABLED": [
     "Weekly Automatic Backup",
-    "After the daily scan, back up tracking and settings once a week and test a restore copy. Kept on the same storage as the app; nothing is deleted automatically."
+    "After a daily or manual live scan, back up tracking and settings once a week and test a restore copy. Kept on the same storage as the app; nothing is deleted automatically."
   ],
   "NOTIFY_SCAN_SUMMARY": [
     "Send Scan Summaries",
