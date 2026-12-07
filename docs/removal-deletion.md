@@ -71,3 +71,11 @@ The protocol follows the official [Radarr v3 schema](https://github.com/Radarr/R
 and [Sonarr v4 schema](https://github.com/Sonarr/Sonarr/blob/v4.0.20.3014/src/Sonarr.Api.V3/openapi.json).
 Disposable loopback tests validate request parameters, lost acknowledgements,
 changed protections and actual controller death after the delete response.
+
+## Size of deleted titles
+
+Before sending a delete, the auditor adds up the file sizes in the title folder (at most 5
+seconds; unknown if longer). After the delete is verified, the scan records the total. It is the
+folder size beforehand, not a measurement of free space: leftover metadata and storage snapshots
+can keep some of it in use. TV season deletions and deletions finished through Operation review
+are not counted.

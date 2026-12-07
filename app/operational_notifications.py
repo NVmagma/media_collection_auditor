@@ -94,15 +94,17 @@ class OperationalNotifications:
         with self._lock:
             self._attempted={key:None for key in self._attempted if key[0]!=event}
 
-    def summary(self,settings,*,moved,deleted):
+    def summary(self,settings,*,moved,deleted,freed_bytes=None):
         """Opt-in counts after a live scan that changed something. No titles, no deduplication."""
         try:
             if (not _enabled(settings.get('NOTIFY_SCAN_SUMMARY'))
                     or _text(settings.get('DRY_RUN','true')).strip().lower()!='false'
                     or not (moved or deleted)):
                 return 0
+            size=(f' About {freed_bytes/1e9:.1f} GB of title folders deleted.'
+                  if type(freed_bytes) is int and freed_bytes>0 else '')
             payload={'schema_version':1,'event':'scan_summary',
-                     'message':f'Auditor scan completed: {moved:d} moved, {deleted:d} deleted. See Scans for details.',
+                     'message':f'Auditor scan completed: {moved:d} moved, {deleted:d} deleted.{size} See Scans for details.',
                      'observed_at':datetime.now(timezone.utc).isoformat(),
                      'preview':False,'media_actions_authorized':False}
         except Exception:

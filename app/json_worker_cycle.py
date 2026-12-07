@@ -228,7 +228,7 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
                     raise RuntimeError('Deletion request differs from plan')
                 phase='arr_deletion'
                 try:
-                    execute_delete(attempt,request=req,now=local_now,fetch_protection=lambda req:adapter.protection(req,local_now),
+                    outcome=execute_delete(attempt,request=req,now=local_now,fetch_protection=lambda req:adapter.protection(req,local_now),
                         read_record=read,send_delete=send,read_absence=absent,authorize=adapter.authorize_delete,timezone_info=zone)
                 except DeletionPreflightBlocked as error:
                     attempt.session.verify()
@@ -238,6 +238,8 @@ def _run_cycle(store, *, settings, trigger, now, services, collect, preview, evi
                         for row in report['decisions'])
                     continue
                 report['completed_deletions'].append(asdict(decision))
+                report.setdefault('deleted_sizes',[]).append(
+                    outcome.get('size_before_delete') if isinstance(outcome,dict) else None)
             for folder in cleanup['ready']:
                 from app.json_orphan_quarantine import execute_quarantine
                 from app.orphan_cleanup import OrphanRecheckBlocked
