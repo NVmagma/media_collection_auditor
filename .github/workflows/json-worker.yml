@@ -1,7 +1,7 @@
 name: JSON worker candidate acceptance
 on:
   push:
-    branches: [main, staging, feature/unraid, feature/interface-api]
+    branches: [main, staging]
     paths:
       - 'app/**'
       - 'tests/test_json*'
