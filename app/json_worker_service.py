@@ -316,6 +316,19 @@ def _alert_if_blocked():
         pass  # Startup continues; the schedule loop reports configuration problems.
 
 
+def _automatic_backup():
+    """After the daily scan has released the state lock. Never affects the scan result."""
+    try:
+        from app.auto_backup import run_if_due
+        from app.operational_notifications import NOTIFICATIONS
+        from config_store import CONFIG_FILE
+        values=SERVICE.load_settings()
+        run_if_due(values,state_file=values.get('STATE_FILE','/app/logs/auditor_state.json'),
+                   config_file=CONFIG_FILE,notifications=NOTIFICATIONS)
+    except Exception:
+        print('[BACKUP] Automatic backup could not start.',flush=True)
+
+
 def run_service(*,stop=None):
     from audit_history import append_history,read_history
     SERVICE.record=append_history; SERVICE.read_records=read_history
@@ -332,7 +345,8 @@ def run_service(*,stop=None):
             if queued:
                 SERVICE.run_once(trigger='manual'); target=next_daily(SERVICE.load_settings(),SERVICE.clock())
             elif now >= target:
-                if (now-target).total_seconds() <= 60: SERVICE.run_once(trigger='scheduled')
+                if (now-target).total_seconds() <= 60:
+                    SERVICE.run_once(trigger='scheduled'); _automatic_backup()
                 target=next_daily(SERVICE.load_settings(),SERVICE.clock())
         except Exception:
             with SERVICE.lock: SERVICE.execution_blocked=True
