@@ -138,7 +138,9 @@ class JSONMoveServices:
                 ('keep_all','KEEP_ALL_SEASONS_TAG','keep-all-seasons'),('protected','PROTECT_TAG','keep-forever'))})
             result=collect_title_observation(fetch=ScheduledJellyfinGET(base_url=values.get('JELLYFIN_HOST_URL',''),
                 token=values.get('JELLYFIN_API_TOKEN','')),jellyfin_type='Series' if definition.is_tv else 'Movie',
-                folder=title,media_key=folder['media_key'],now=datetime.now(),tag_names=tags)
+                folder=title,media_key=folder['media_key'],now=datetime.now(),tag_names=tags,
+                ignore_users_without_library_access=values.get('JELLYFIN_IGNORE_USERS_WITHOUT_LIBRARY_ACCESS','false')=='true',
+                check_empty_series=True)
             return result.get('absence_verified') is True and absent()
         except Exception:return False
 
