@@ -5,7 +5,8 @@ history. It never reads media folders, calls Jellyfin/Radarr/Sonarr, scans, or c
 and nothing it returns authorizes an action.
 """
 from app.bottleneck_report import STAGE_SECTIONS, _age_days, _thresholds, blockers
-from app.media_libraries import configured_media_libraries, split_media_key
+from app.media_libraries import configured_media_libraries, media_key_for, split_media_key
+from app.scan_details import REASONS
 
 LIMIT = 20
 # Current stage when a key is saved in more than one section (first_seen is never cleared).
@@ -55,6 +56,27 @@ def find_titles(*, state, history, settings, now, title=None, query=None, librar
             'freshness_verified': False, 'basis': 'saved_tracking_and_latest_recorded_scan',
             'total_matching': len(items), 'limit': LIMIT, 'truncated': len(items) > LIMIT,
             'items': items[:LIMIT]}
+
+
+def decision_history(history, library, title, limit=10):
+    """What recorded scans decided for one title, newest first."""
+    key = media_key_for(library, title)
+    rows = []
+    for record in history:
+        if not isinstance(record, dict) or record.get('worker_mode') != 'json_serialized':
+            continue
+        for row in record.get('json_decisions') or ():
+            if isinstance(row, dict) and row.get('media_key') == key:
+                code = row.get('reason') if row.get('reason') in REASONS else 'policy_review'
+                dry = record.get('dry_run')
+                rows.append({'started_at': record.get('started_at'),
+                             'mode': 'preview' if dry is True else 'live' if dry is False else 'unknown',
+                             'stage': row.get('stage'), 'outcome': row.get('outcome'),
+                             'reason_code': code, 'reason': REASONS.get(code, 'Needs review.')})
+                break
+        if len(rows) == limit:
+            break
+    return rows
 
 
 def _entry(library, folder, current, by_stage, lib, settings, now, decision, attempt, protected_locally):

@@ -156,3 +156,8 @@ Each Collection health item shows a next step. Titles the last scan held because
 could not confirm protection are listed, and an administrator can ask Jellyfin to rescan its
 libraries (once a minute, not while an auditor scan runs). A rescan never moves or deletes
 media here; Jellyfin applies its own library rules.
+
+## Title history page
+
+`/title?library=&title=` (any signed-in user) shows a title's saved dates, time to the next
+step, protection-list status and its last ten scan decisions. It reads saved files only.

@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Title history · Media Collection Auditor</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="app-shell settings-app">{% set sidebar_page='logs' %}{% include '_sidebar.html' %}<div class="app-content"><main class="settings-main" id="main-content">
+<h1>{{ title }}</h1><p>{{ library }} · from saved tracking and recorded scans. Opening this page changes nothing.</p>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>
+{% else %}
+<section class="settings-section"><h2>Now</h2>
+{% if item %}<p>Stage: <strong>{{ item.stage }}</strong></p>
+<ul>{% for stage, record in item.tracked_in.items() %}<li>{{ stage }} since {{ record.since }}{% if record.age_days is not none %} ({{ record.age_days }} days){% endif %}</li>{% endfor %}</ul>
+{% if item.next_step.to %}<p>Next: {{ item.next_step.to }}{% if item.next_step.days_remaining is none %}, timing unknown.{% elif item.next_step.past_due %}, timer has expired. A scan still applies every safety check.{% else %} in {{ item.next_step.days_remaining }} day(s).{% endif %}</p>{% else %}<p>Kept. No further step is scheduled.</p>{% endif %}
+<p>Auditor protection list: {% if item.protected_locally is none %}could not be read{% elif item.protected_locally %}protected{% else %}not listed{% endif %}</p>
+{% else %}<p>No tracking record exists for this title.</p>{% endif %}</section>
+<section class="settings-section"><h2>Recent scan decisions</h2>
+{% if decisions %}<table><thead><tr><th>Scan</th><th>Mode</th><th>Stage</th><th>Result</th><th>Why</th></tr></thead><tbody>
+{% for row in decisions %}<tr><td>{{ row.started_at }}</td><td>{{ row.mode }}</td><td>{{ row.stage }}</td><td>{{ row.outcome }}</td><td>{{ row.reason }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>No recorded scan mentions this title.</p>{% endif %}</section>
+{% endif %}<p><a href="/">Return to dashboard</a></p></main></div></body></html>
