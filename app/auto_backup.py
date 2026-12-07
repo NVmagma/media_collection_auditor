@@ -27,10 +27,12 @@ def newest_verified_age(config_file, *, now=None):
 def run_if_due(settings, *, state_file, config_file, notifications, workspace_api=workspace, age=newest_verified_age):
     """Return 'disabled', 'not_due', 'created' or 'failed'. A failure alerts and changes no active file."""
     if str(settings.get('AUTO_BACKUP_ENABLED', 'false')).strip().lower() != 'true':
+        print('[BACKUP] Skipped: weekly automatic backup is off.', flush=True)
         return 'disabled'
     try:
         seconds = age(config_file)
         if seconds is not None and seconds < INTERVAL_SECONDS:
+            print('[BACKUP] Skipped: a verified backup is less than a week old.', flush=True)
             return 'not_due'
         created = workspace_api.create(state_file=state_file, config_file=config_file)
         workspace_api.test_restore(config_file=config_file, identifier=created['id'])

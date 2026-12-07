@@ -42,3 +42,15 @@ def test_real_backup_is_created_restore_checked_and_then_not_due(tmp_path):
     assert run_if_due(on, **arguments) == 'created'
     assert run_if_due(on, **arguments) == 'not_due'
     assert list((logs / '.auditor-backups' / '.restore-tests').glob('*/restore-test-complete.json'))
+
+
+def test_scheduled_and_manual_live_scans_check_but_manual_preview_does_not(monkeypatch):
+    from app import json_worker_service as service
+    calls = Mock()
+    monkeypatch.setattr(service, '_automatic_backup', calls)
+    service._backup_after({'trigger': 'manual', 'dry_run': True})
+    service._backup_after({'trigger': 'manual'})  # Failed before the mode was known.
+    assert not calls.called
+    service._backup_after({'trigger': 'manual', 'dry_run': False})
+    service._backup_after({'trigger': 'scheduled', 'dry_run': True})
+    assert calls.call_count == 2

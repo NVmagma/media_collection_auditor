@@ -319,8 +319,14 @@ def _alert_if_blocked():
         pass  # Startup continues; the schedule loop reports configuration problems.
 
 
+def _backup_after(record):
+    """Scheduled scans and manual live scans check for a due backup; manual previews do not."""
+    if record.get('trigger')=='scheduled' or record.get('dry_run') is False:
+        _automatic_backup()
+
+
 def _automatic_backup():
-    """After the daily scan has released the state lock. Never affects the scan result."""
+    """After a scan has released the state lock. Never affects the scan result."""
     try:
         from app.auto_backup import run_if_due
         from app.operational_notifications import NOTIFICATIONS
@@ -346,10 +352,10 @@ def run_service(*,stop=None):
             with SERVICE.lock: SERVICE.next_run=target; queued=SERVICE.queued
             error_reported=False
             if queued:
-                SERVICE.run_once(trigger='manual'); target=next_daily(SERVICE.load_settings(),SERVICE.clock())
+                _backup_after(SERVICE.run_once(trigger='manual')); target=next_daily(SERVICE.load_settings(),SERVICE.clock())
             elif now >= target:
                 if (now-target).total_seconds() <= 60:
-                    SERVICE.run_once(trigger='scheduled'); _automatic_backup()
+                    _backup_after(SERVICE.run_once(trigger='scheduled'))
                 target=next_daily(SERVICE.load_settings(),SERVICE.clock())
         except Exception:
             with SERVICE.lock: SERVICE.execution_blocked=True
