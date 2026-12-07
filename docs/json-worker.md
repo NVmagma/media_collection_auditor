@@ -167,3 +167,9 @@ step, protection-list status and its last ten scan decisions. It reads saved fil
 `/next-scan` lists titles whose timers will have run out by the next scheduled scan, those the
 last scan held, and (for the first 20 deletion candidates) approximate folder size. It is an
 estimate from saved dates. Administrators can add a title to the auditor protection list there.
+
+## Review cleanups
+
+Review lists the files whose future dates made the last scan skip a show, so their dates can be
+corrected on the storage host; the auditor never changes them. Cleanup Review shows a next step
+beside each folder without video.
