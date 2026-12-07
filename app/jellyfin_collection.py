@@ -86,9 +86,25 @@ def validated_tag_names(tag_names=None):
     return result
 
 
+def _has_no_episodes(fetch, user_ids, series_id):
+    """True only when every user's complete answer lists no real episode or video under the series."""
+    try:
+        for uid in user_ids:
+            data = fetch(f"/Users/{uid}/Items", {
+                "ParentId": series_id, "Recursive": "true", "IncludeItemTypes": "Episode,Movie,Video",
+                "ExcludeLocationTypes": "Virtual", "StartIndex": 0, "Limit": 1,
+            })
+            if (not isinstance(data, dict) or type(data.get("TotalRecordCount")) is not int
+                    or data["TotalRecordCount"] != 0 or data.get("Items") != []):
+                return False
+    except Exception:
+        return False  # An unanswered check is not proof that the show is empty.
+    return True
+
+
 def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
                               page_size=PAGE_SIZE, tag_names=None, excluded_series_path=None,
-                              ignore_users_without_library_access=False):
+                              ignore_users_without_library_access=False, check_empty_series=False):
     if (jellyfin_type not in ("Movie", "Series") or not isinstance(folder, str)
             or not folder or folder in (".", "..") or "/" in folder or chr(92) in folder):
         raise ValueError("Movie/Series and single folder name required")
@@ -228,6 +244,12 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
         if signals["protected"]:
             signals["keep_all"] = True
     absence_verified = blockers == ['jellyfin_title_unmatched'] and not near_match
+    # Jellyfin keeps listing a show after its last episode is gone. For a folder already known to hold no
+    # video, such an entry counts as absent unless anyone marked the show to be kept.
+    if (check_empty_series and jellyfin_type == 'Series' and matched and not blockers and not near_match
+            and not any(signals[name] for name in ("favorite", "keep", "keep_all", "protected"))):
+        absence_verified = _has_no_episodes(
+            fetch, sorted({uid for uid, *_ in matched}), matched[0][1])
     observation = {
         "media_key": media_key, "observed_at": now,
         "coverage_complete": not blockers, "request_succeeded": not blockers,
