@@ -10,6 +10,7 @@ in Dry Run also require `NOTIFY_ON_DRY_RUN=true`.
 | `operation_review_required` | A scan left an operation pending, or one is waiting when the app starts. |
 | `scan_blocked_or_uncertain` | A scan failed or was blocked without a pending operation. |
 | `settings_review_required` | The schedule can no longer be read from settings that loaded earlier. |
+| `backup_failed` | The opt-in weekly backup or its restore check failed. |
 | `scan_summary` | Opt-in with `NOTIFY_SCAN_SUMMARY=true`: counts after a live scan that moved or deleted something. |
 
 A completed scan re-arms all three problem alerts.

@@ -8,6 +8,7 @@ import requests
 _MESSAGES = {
     'scan_blocked_or_uncertain': 'An auditor scan was blocked or ended with an uncertain result. Review Scans and retained operation state before requesting another attempt.',
     'operation_review_required': 'An auditor operation or tracking problem is waiting for review, and scans are blocked until it is resolved. Open Operation review in the dashboard.',
+    'backup_failed': 'The automatic auditor backup or its restore check failed. Open Backups to review. Active files were not changed.',
     'settings_review_required': 'Auditor settings need review. Open Settings and inspect the application or recovery status. No automatic restoration was performed.',
 }
 _TARGETS = (('discord','NOTIFY_DISCORD_WEBHOOK_URL'), ('ntfy','NOTIFY_NTFY_URL'), ('webhook','NOTIFY_WEBHOOK_URL'))
