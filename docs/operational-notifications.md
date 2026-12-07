@@ -5,6 +5,15 @@ Enable `NOTIFY_OPERATIONAL_FAILURES` to receive alerts when a scheduled or manua
 scan fails or returns an uncertain result. The option defaults to false. Alerts
 in Dry Run also require `NOTIFY_ON_DRY_RUN=true`.
 
+| Event | When |
+|---|---|
+| `operation_review_required` | A scan left an operation pending, or one is waiting when the app starts. |
+| `scan_blocked_or_uncertain` | A scan failed or was blocked without a pending operation. |
+| `settings_review_required` | The schedule can no longer be read from settings that loaded earlier. |
+| `scan_summary` | Opt-in with `NOTIFY_SCAN_SUMMARY=true`: counts after a live scan that moved or deleted something. |
+
+A completed scan re-arms all three problem alerts.
+
 ## Test saved delivery
 
 Apply settings first, then use the destination's test button. Each click sends one
@@ -26,10 +35,7 @@ current process, including failed or uncertain deliveries. A completed scan rear
 the scan incident. Restarting the worker resets this in-memory suppression.
 Notification failures do not change scan results or clear pending operations.
 
-The notification module also defines `settings_review_required` for callers that
-emit it; the current JSON worker automatically emits the scan-failure event.
-Configuration/startup failures that prevent entering a scan may require reviewing
-container logs directly. Legacy audit-digest settings remain present, but the
+Settings that have never loaded name no destination, so those startup failures still need\nthe container logs. Legacy audit-digest settings remain present, but the
 serialized worker's automatic path does not deliver the legacy per-title leaving-soon
 digest. Use the dashboard/API for those lists.
 
