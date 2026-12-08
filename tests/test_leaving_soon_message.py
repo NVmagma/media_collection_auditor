@@ -61,3 +61,21 @@ def test_long_lists_fit_discord_and_names_are_not_formatting():
     message = compose(rows, today=date(2026, 12, 11), favorites_keep=False)
     assert len(message) <= 2000 and 'more in Leaving Soon' in message and 'admin' in message
     assert '\\*\\*bold' in message
+
+
+def test_staged_seasons_are_listed_only_while_season_deletion_is_on(monkeypatch):
+    from zoneinfo import ZoneInfo
+    from app import leaving_soon_message as message
+
+    state = {'tv_leaving_soon_seasons': {
+        'TV/Show/1': {'staged_at': '2026-12-09T05:00:00+00:00'},
+        'TV/Kept/1': {'staged_at': '2026-12-09T05:00:00+00:00'},
+        'TV/Broken/1': {}}}
+    zone = ZoneInfo('America/Los_Angeles')
+    monkeypatch.setattr(message, 'validate_season_deletion', lambda settings: False)
+    assert message.leaving_seasons(state, {}, set(), zone=zone) == []
+    monkeypatch.setattr(message, 'validate_season_deletion', lambda settings: True)
+    rows = message.leaving_seasons(state, {'HOLDING_DAYS': '7'}, {('TV', 'Kept')}, zone=zone)
+    assert rows == [(date(2026, 12, 15), 'TV Seasons', 'Show, Season 1')]
+    text = message.compose(rows, today=date(2026, 12, 11), favorites_keep=True)
+    assert 'Show, Season 1: Tue Dec 15' in text and 'does not keep a single season' in text
