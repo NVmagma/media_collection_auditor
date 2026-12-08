@@ -59,7 +59,7 @@ for internal loopback.
 
 ## Weekly automatic backups
 
-Off by default (`AUTO_BACKUP_ENABLED`). After a scheduled scan, if the newest verified backup is
-about a week old, the worker creates one and a restore-test copy. Nothing is deleted, so the
+Off by default (`AUTO_BACKUP_ENABLED`). After a scheduled scan or a manual live scan (not a manual
+preview), if the newest verified backup is about a week old, the worker creates one and a restore-test copy. Nothing is deleted, so the
 100-packet and 100-test limits are reached after under two years; the backup then fails and, with
-operational alerts on, sends `backup_failed`. Copies stay on the same storage as the app.
+operational alerts on, sends `backup_failed`. A skipped check logs a `[BACKUP] Skipped:` line with the reason. Copies stay on the same storage as the app.
