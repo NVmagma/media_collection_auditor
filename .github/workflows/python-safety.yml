@@ -59,6 +59,8 @@ jobs:
           node scripts/test_tracking_review.cjs "$RUNNER_TEMP/tracking-review.html"
           python -B tests/backup_workspace_case.py "$RUNNER_TEMP/backup-workspace.html"
           node scripts/test_backup_workspace.cjs "$RUNNER_TEMP/backup-workspace.html"
+          python -B tests/forget_button_case.py "$RUNNER_TEMP/forget-button.html"
+          node scripts/test_forget_button.cjs "$RUNNER_TEMP/forget-button.html"
       - name: Compile all Python files
         run: python -m compileall -q app tests
       - name: Install pytest
