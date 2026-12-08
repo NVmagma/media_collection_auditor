@@ -142,3 +142,43 @@ def test_completed_interruption_can_be_acknowledged_without_replay(season_move, 
     assert updates == ([False, True] if restore else [False])
     destination = active if restore else holding
     assert (destination / 'Season 01' / 'episode.mkv').read_bytes() == b'fixture'
+
+
+def test_unwritable_folder_stops_before_intent_or_sonarr(season_move, monkeypatch):
+    active, holding, state_file, updates, execute = season_move
+    monkeypatch.setattr(tv_season_move.os, 'access', lambda *a, **k: False)
+    before = state_file.read_bytes()
+    with pytest.raises(PermissionError):
+        execute()
+    assert state_file.read_bytes() == before and updates == []
+
+
+def test_unperformed_move_can_be_cancelled_once_sonarr_matches(season_move, monkeypatch):
+    from app.tv_season_recovery import recover_season
+
+    active, holding, state_file, updates, execute = season_move
+
+    def refused(*args):
+        raise PermissionError('simulated')
+
+    monkeypatch.setattr(tv_season_move, 'rename_directory_noreplace_at', refused)
+    with pytest.raises(PermissionError):
+        execute()
+    monitored = [False]
+    kwargs = {'settings': {}, 'monitoring_factory':
+              lambda **_: SimpleNamespace(endpoint_identity='a' * 64, read=lambda: monitored[0])}
+    store = JsonTrackingStore(state_file)
+    before = state_file.read_bytes()
+    assert recover_season(store, **kwargs)['required_action'] == 'fix_sonarr_monitoring'
+    with pytest.raises(RuntimeError):
+        recover_season(store, expected='0' * 64, **kwargs)
+    monitored[0] = True
+    review = recover_season(store, **kwargs)
+    assert review['required_action'] == 'cancel_unperformed_season_move'
+    assert state_file.read_bytes() == before
+    result = recover_season(store, expected=review['review_fingerprint'], **kwargs)
+    assert result['status'] == 'season_move_cancelled'
+    state = json.loads(state_file.read_bytes())
+    assert state[KEY]['journal'] is None and not state.get(ARCHIVE)
+    assert (active / 'Season 01' / 'episode.mkv').read_bytes() == b'fixture'
+    assert not (holding / 'Season 01').exists() and updates == [False]

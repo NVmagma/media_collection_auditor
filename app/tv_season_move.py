@@ -32,6 +32,13 @@ def verify_season_location(present, absent, name, season, identity):
             if count > 1000 or (alternate and int(alternate[1]) == season):
                 raise RuntimeError('Season destination is occupied or could not be verified')
 
+def require_writable(*descriptors):
+    """A rename needs write access to both parents and the folder. Fail before saving intent."""
+    for fd in descriptors:
+        if not os.access('.', os.W_OK | os.X_OK, dir_fd=fd):
+            raise PermissionError('Season folders are not writable by the auditor')
+
+
 def move_season(attempt, *, title, season, name, active_parent, holding_parent, restore,
                 read_plan, monitoring):
     """Stage or restore one directory. A failure after intent requires review."""
@@ -67,6 +74,7 @@ def move_season(attempt, *, title, season, name, active_parent, holding_parent, 
         witness = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK,
                           dir_fd=source)
         stack.callback(os.close, witness)
+        require_writable(source, destination, witness)
         binding = capture_rename_mount_binding(source, destination, witness)
         identity = _identity(os.fstat(witness))
         fingerprint, file_count = media_fingerprint(witness)

@@ -105,6 +105,14 @@ an already completed staging/restoration after checking the original directory
 identity, media fingerprint, and two fresh Sonarr monitoring reads. It does not
 repeat the rename or send another monitoring update.
 
+If the season never moved, review offers to cancel the intent. When Sonarr was already
+unmonitored by the attempt, set the season back to monitored in Sonarr first.
+
+The auditor needs write access to the season Holding directory, its show folders, and
+the season folder. Create the root as the same user the container runs as. When fixing
+ownership later, change only the directories (not `chown -R`): changing staged media
+files makes them ineligible for deletion.
+
 An interrupted season deletion requires manual review. The journal stays pending,
 and any partially removed files remain in the recorded `.season-delete-*`
 isolation directory. There is no automatic replay or browser clearance for that
