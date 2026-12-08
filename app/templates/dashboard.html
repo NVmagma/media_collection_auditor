@@ -261,6 +261,10 @@
             {% endfor %}
           </div>
           {% else %}<p class="empty">No seasons staged in Leaving Soon.</p>{% endif %}
+          {% if season_check %}
+          <h5>Last season check{% if season_check.checked %} · {{ season_check.checked }}{% endif %}</h5>
+          <ul>{% for row in season_check.rows %}<li><strong>{{ row.title }}</strong>: {{ row.detail }}</li>{% endfor %}</ul>
+          {% endif %}
         </section>
         {% endif %}
       </div>

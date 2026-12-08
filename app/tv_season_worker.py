@@ -27,6 +27,18 @@ def _record_skipped(skipped, title, *, season, reason, error=None):
     skipped.append(entry)
 
 
+def _idle_reason(review):
+    """Why a verified show has nothing to stage, restore or delete. Reporting only."""
+    tags = {str(tag).casefold() for tag in review.get('tags') or ()}
+    if tags & {'keep-all', 'keep-all-seasons', 'keep-forever'}:
+        return 'keep_all_tag'
+    if review.get('staged'):
+        return 'seasons_in_holding'
+    if 'one-season' in tags and review['plan'].latest is not None:
+        return 'only_latest_season'
+    return 'no_season_choices'
+
+
 def apply_season_plans(attempt, *, titles, slots, settings, read_settings, completed, deleted, now, skipped=None):
     session = attempt.session
     archive = session.state.get(ARCHIVE, {})
@@ -61,7 +73,7 @@ def apply_season_plans(attempt, *, titles, slots, settings, read_settings, compl
                 _record_skipped(skipped, title, season=None, reason='season_plan_blocked')
                 continue
             if not choices:
-                _record_skipped(skipped, title, season=None, reason='no_season_choices')
+                _record_skipped(skipped, title, season=None, reason=_idle_reason(initial))
                 continue
             restore = bool(plan.restore)
             season = choices[0]

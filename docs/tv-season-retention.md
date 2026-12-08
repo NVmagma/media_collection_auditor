@@ -65,6 +65,12 @@ existing displayed deadlines and deletion eligibility. To restore seasons, repla
 uses one season per show per scan. A completed move has a persistent season record.
 A proposal or a visible Jellyfin tag alone does not prove that files moved.
 
+## Why a show was not staged
+
+**Library → TV Shows → Holding → Last season check** lists each checked show that did not
+move a season in the newest completed live scan, with the reason. A common one: a show
+tagged both `one-season` and `keep-all` keeps every season. Previews do not update this list.
+
 ## Optional season deletion
 
 **Permanently Delete Expired TV Seasons** defaults to off under Settings → Safety.
