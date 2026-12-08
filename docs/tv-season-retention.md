@@ -98,6 +98,9 @@ Older test-image staging records lack the media fingerprint needed for deletion.
 They remain ineligible. Restore them with `keep-all`, then stage again with
 `one-season` to record the fingerprint and begin a new grace period.
 
+While deletion is on, the **Next scan** page lists staged seasons with the date each becomes
+eligible. A favorite or keep tag on the show in the main TV library blocks deletion.
+
 ## Interrupted outcomes
 
 A retained season-move intent pauses scans. **Operation Review** can acknowledge
