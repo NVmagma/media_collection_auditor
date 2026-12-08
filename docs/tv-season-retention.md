@@ -112,6 +112,8 @@ The auditor needs write access to the season Holding directory, its show folders
 the season folder. Create the root as the same user the container runs as. When fixing
 ownership later, change only the directories (not `chown -R`): changing staged media
 files makes them ineligible for deletion.
+**Review → Collection health** warns about stage and season Holding folders the auditor
+cannot write to.
 
 An interrupted season deletion requires manual review. The journal stays pending,
 and any partially removed files remain in the recorded `.season-delete-*`
