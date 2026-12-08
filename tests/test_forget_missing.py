@@ -94,3 +94,45 @@ def test_route_requires_admin_and_csrf(monkeypatch):
     client = web.app.test_client()
     monkeypatch.setattr(web, 'admin_authorized', lambda: False)
     assert client.post('/api/forget-missing', json={}).status_code in (401, 403)
+
+
+def signed_in_admin(monkeypatch, values):
+    from app import json_forget_missing
+    monkeypatch.setattr(web, 'current_user', lambda: {'name': 'Synthetic admin', 'admin': True})
+    monkeypatch.setattr(json_forget_missing, 'policy_values', lambda settings: values)
+    client = web.app.test_client()
+    with client.session_transaction() as session:
+        session['forget_missing_csrf'] = 'synthetic-token'
+    return client
+
+
+def post(client, title='Gone', **extra):
+    body = {'csrf': 'synthetic-token', 'library': 'Movies', 'title': title, 'stage': 'Waiting', **extra}
+    return client.post('/api/forget-missing', json=body, headers={'Origin': 'http://localhost'})
+
+
+def test_route_forgets_the_record_and_leaves_media_alone(env, monkeypatch):
+    values, roots, store = env
+    client = signed_in_admin(monkeypatch, values)
+    response = post(client)
+    assert response.status_code == 200 and response.headers['Cache-Control'] == 'no-store'
+    assert response.get_json() == {'ok': True, 'status': 'record_forgotten', 'library': 'Movies', 'title': 'Gone',
+                                   'stage': 'Waiting', 'removed_records': 1, 'media_actions_performed': False}
+    state = saved(store)
+    assert 'Gone' not in state['first_seen'] and 'Gone' in state['queued']
+    assert (roots['Waiting'] / 'Here').is_dir()
+    repeat = post(client)
+    assert repeat.status_code == 409 and 'no longer exists' in repeat.get_json()['message']
+
+
+def test_route_refusals_change_nothing(env, monkeypatch):
+    values, _, store = env
+    client = signed_in_admin(monkeypatch, values)
+    before = store.path.read_bytes()
+    kept = post(client, title='Here')
+    assert kept.status_code == 409 and 'record was kept' in kept.get_json()['message']
+    assert post(client, path='/anywhere').status_code == 400
+    assert post(client, csrf='wrong').status_code == 403
+    body = {'csrf': 'synthetic-token', 'library': 'Movies', 'title': 'Gone', 'stage': 'Waiting'}
+    assert client.post('/api/forget-missing', json=body).status_code == 403
+    assert store.path.read_bytes() == before
