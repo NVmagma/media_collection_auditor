@@ -1,6 +1,6 @@
 """Confirm a completed season move using folder checks and fresh GET requests."""
 from contextlib import ExitStack
-from datetime import datetime
+from datetime import datetime, timezone
 from hashlib import sha256
 import hmac
 import json
@@ -100,7 +100,8 @@ def recover_season(store, *, settings, expected=None, monitoring_factory=SonarrS
                     raise RuntimeError('Season recovery review changed')
                 return {'status': 'season_not_moved_sonarr_differs', 'review_fingerprint': '',
                         'season': season, 'restored': restore, 'monitored_wanted': wanted,
-                        'required_action': 'fix_sonarr_monitoring'}
+                        'required_action': 'fix_sonarr_monitoring',
+                        'checked_at': datetime.now(timezone.utc).strftime('%H:%M:%S UTC')}
         elif monitor.endpoint_identity != record['sonarr_endpoint'] or monitor.read() is not wanted or monitor.read() is not wanted:
             raise RuntimeError('Sonarr monitoring outcome could not be verified')
         verify()

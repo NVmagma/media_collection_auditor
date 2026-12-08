@@ -169,7 +169,8 @@ def test_unperformed_move_can_be_cancelled_once_sonarr_matches(season_move, monk
               lambda **_: SimpleNamespace(endpoint_identity='a' * 64, read=lambda: monitored[0])}
     store = JsonTrackingStore(state_file)
     before = state_file.read_bytes()
-    assert recover_season(store, **kwargs)['required_action'] == 'fix_sonarr_monitoring'
+    waiting = recover_season(store, **kwargs)
+    assert waiting['required_action'] == 'fix_sonarr_monitoring' and waiting['checked_at'].endswith('UTC')
     with pytest.raises(RuntimeError):
         recover_season(store, expected='0' * 64, **kwargs)
     monitored[0] = True
