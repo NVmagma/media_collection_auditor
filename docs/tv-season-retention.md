@@ -115,7 +115,11 @@ files makes them ineligible for deletion.
 **Review → Collection health** warns about stage and season Holding folders the auditor
 cannot write to.
 
-An interrupted season deletion requires manual review. The journal stays pending,
-and any partially removed files remain in the recorded `.season-delete-*`
-isolation directory. There is no automatic replay or browser clearance for that
-case. Preserve the appdata and remaining files for investigation.
+An interrupted season deletion pauses scans until **Operation Review** settles it. Recovery
+never deletes media and never repeats the deletion:
+
+- Season still in Holding: cancel the deletion.
+- Season in the `.season-delete-*` folder with video left: move what remains back to Holding.
+  If any video is missing, it is no longer deleted automatically.
+- Only non-video leftovers remain: remove that folder yourself, then review again.
+- Season gone: record it as deleted.

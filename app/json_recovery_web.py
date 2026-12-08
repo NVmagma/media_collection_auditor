@@ -79,7 +79,15 @@ def create_blueprint(is_admin,load_settings=settings_snapshot):
                 read,send=adapters(values)
                 action=request.form.get('action')
                 if pending['kind']=='tv_season_delete':
-                    raise RuntimeError('Interrupted season deletion requires manual review')
+                    from app.tv_season_recovery import recover_season_deletion
+                    if action == 'review':
+                        review = recover_season_deletion(store, settings=values)
+                    elif action in ('cancel_unperformed_season_delete', 'restore_isolated_season', 'record_season_deletion'):
+                        result = recover_season_deletion(store, settings=values, expected=request.form.get('fingerprint', ''))
+                        if result['required_action'] != action: raise ValueError('Reviewed action changed')
+                    else:
+                        raise ValueError('Season deletion recovery never deletes media')
+                    return render_template('json_recovery.html',pending=pending,review=review,result=result,error=None),200,{'Cache-Control':'no-store'}
                 if pending['kind']=='tv_season_move':
                     from app.tv_season_recovery import recover_season
                     if action == 'review':
