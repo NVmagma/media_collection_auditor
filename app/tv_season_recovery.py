@@ -8,7 +8,8 @@ import os
 from pathlib import Path
 import re
 
-from app.arr_import_service import media_fingerprint
+from app.arr_import_service import ArrImportError, media_fingerprint
+from app.atomic_rename import rename_directory_noreplace_at
 from app.filesystem_paths import _canonical, _open_directory
 from app.json_scan_control import _control
 from app.mount_identity import assert_rename_mount_binding, capture_rename_mount_binding
@@ -174,3 +175,90 @@ def tv_season_deletion_review(store):
                 'isolation_folder': isolated, 'phase': journal['phase'],
                 'note': 'Interrupted season deletion; not repeated; isolation folder contents are never automatically '
                         'purged; resolve manually after review.'}
+
+
+def _entry(fd, name):
+    """lstat result for one entry of an open directory, or None when it is absent."""
+    try:
+        return os.stat(name, dir_fd=fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+
+
+def recover_season_deletion(store, *, settings, expected=None):
+    """Settle an interrupted season deletion. Never deletes media; only empty folders are removed."""
+    from app.tv_season_review import season_holding_root
+
+    if expected is not None and (not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected)):
+        raise ValueError('Fresh season recovery review required')
+    review = tv_season_deletion_review(store)  # Validates the journal.
+    with store.session() as session, ExitStack() as stack:
+        control = _control(session.state)
+        journal = control['journal']
+        if journal is None or journal['kind'] != 'tv_season_delete':
+            raise RuntimeError('Pending TV season deletion required')
+        title, name, key = review['title'], review['name'], review['key']
+        isolated, record = journal['details']['isolation_folder'], journal['details']['record']
+        archive = session.state.get(ARCHIVE, {})
+        holding = season_holding_root(settings) / title
+        if (not isinstance(archive, dict) or archive.get(key) != record
+                or record.get('holding_parent') != str(holding)):
+            raise RuntimeError('Season tracking or Holding path changed')
+
+        def opened(directory, dir_fd=None):
+            fd = (_open_directory(directory) if dir_fd is None else
+                  os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd))
+            stack.callback(os.close, fd)
+            return fd
+
+        parent = opened(str(holding))
+        private = opened(isolated, parent) if _entry(parent, isolated) else None
+        held = _entry(parent, name)
+        moved = _entry(private, name) if private is not None else None
+        witness = None
+        if held:
+            if moved or _identity(held) != record.get('identity'):
+                raise RuntimeError('Staged season was replaced')
+            action = 'cancel_unperformed_season_delete'
+        elif moved:
+            if _identity(moved) != record.get('identity'):
+                raise RuntimeError('Isolated season was replaced')
+            witness = opened(name, private)
+            try:
+                intact = media_fingerprint(witness) == (record.get('media_fingerprint'), record.get('media_files'))
+                action = 'restore_isolated_season'
+            except ArrImportError as error:
+                if str(error) != 'no_existing_media':
+                    raise
+                intact, action = False, 'remove_remaining_by_hand'
+        else:
+            try:
+                active = opened(record['active_parent'])
+            except FileNotFoundError:
+                active = None
+            if active is not None and _entry(active, name):
+                raise RuntimeError('Season is back in the show folder')
+            action = 'record_season_deletion'
+        fingerprint = sha256(json.dumps([session._identity, journal, action], sort_keys=True).encode()).hexdigest()
+        result = {'season': review['season'], 'required_action': action, 'review_fingerprint': fingerprint,
+                  'isolation_folder': str(holding / isolated),
+                  'intact': intact if witness is not None else None}
+        if expected is None:
+            session.verify()
+            return {'status': 'season_deletion_reviewed', **result}
+        if action == 'remove_remaining_by_hand' or not hmac.compare_digest(expected, fingerprint):
+            raise RuntimeError('Season recovery review changed')
+        session.verify()
+        if action == 'restore_isolated_season':
+            binding = capture_rename_mount_binding(private, parent, witness)
+            assert_rename_mount_binding(binding, private, parent, witness)
+            rename_directory_noreplace_at(private, name, parent, name)
+            os.fsync(private)
+        if private is not None:
+            os.rmdir(isolated, dir_fd=parent)  # Refuses unless empty.
+        os.fsync(parent)
+        if action == 'record_season_deletion':
+            del archive[key]
+        control['journal'] = None
+        session.checkpoint()
+        return {'status': 'season_deletion_settled', **result}
