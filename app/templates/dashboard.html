@@ -142,9 +142,12 @@
         var b = event.target.closest('.forget-missing'); if (!b) return;
         if (!confirm('Forget the tracking record for "' + b.dataset.title + '" (' + b.dataset.stage + ')? No media is touched; the record is only removed from tracking.')) return;
         b.disabled = true;
-        var r = await fetch('/api/forget-missing', {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({csrf: b.dataset.csrf, library: b.dataset.library, title: b.dataset.title, stage: b.dataset.stage})});
-        var d = await r.json().catch(function () { return {}; });
+        var d;
+        try {
+          var r = await fetch('/api/forget-missing', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({csrf: b.dataset.csrf, library: b.dataset.library, title: b.dataset.title, stage: b.dataset.stage})});
+          d = await r.json().catch(function () { return {}; });
+        } catch (e) { d = {message: 'The request could not be sent. Reload to check whether the record remains.'}; }
         if (d.ok) location.reload(); else { alert(d.message || 'Could not forget the record.'); b.disabled = false; }
       });
       </script>
