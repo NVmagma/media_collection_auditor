@@ -1,7 +1,8 @@
 # Media Collection Auditor
 
 Media Collection Auditor manages the lifecycle of movies and TV shows using
-Jellyfin tags, Radarr, and Sonarr. It runs in Docker on Unraid and provides a web
+Jellyfin tags, Radarr, and Sonarr. It runs as a container on Unraid or
+Kubernetes and provides a web
 interface for reviewing your collection, previewing decisions, and running scans.
 Persistent JSON tracking preserves lifecycle dates, operation state, and scan
 history across container updates.
@@ -13,9 +14,17 @@ history across container updates.
 - Stages older TV seasons with `one-season` and restores them with `keep-all`.
 - Shows full shows and individual seasons separately in TV Holding, with posters.
 - Provides daily and manual scans, live progress, searchable results, and history.
-- Reviews unmanaged folders, stale tracking clocks, and metadata-only leftovers.
-- Integrates with Homarr and Homepage through authenticated, read-only APIs.
-- Offers private appdata backups and explicit recovery of interrupted operations.
+- Shows what the next scan is expected to do, and each title's own history.
+- Reviews unmanaged folders, stale tracking clocks, future-dated files, and
+  metadata-only leftovers, with a suggested next step and a Jellyfin rescan button.
+- Protects chosen titles with the auditor's own protection list.
+- Integrates with Homarr and Homepage through authenticated, read-only APIs, and
+  exports Prometheus metrics with a Grafana dashboard and alert rules.
+- Lets an MCP assistant diagnose the collection and, optionally, request actions.
+  A live scan or record removal waits for an administrator's approval.
+- Sends opt-in alerts for failed or blocked scans, and scan summaries.
+- Offers private backups, opt-in weekly automatic backups with a restore check,
+  and explicit recovery of interrupted operations.
 
 ## Safety defaults
 
@@ -32,6 +41,8 @@ is limited to one season per scan within the same action budget.
 Unknown or conflicting protection information blocks the affected action.
 Interrupted operations retain a journal and can pause further scans. Filesystem
 moves require atomic, no-overwrite renames on the same native filesystem mount.
+NFS cannot refuse to overwrite during a rename; **Allow Folder Moves on NFS** is a
+separate, default-off option (see [Worker operations](docs/json-worker.md#moving-folders-on-nfs)).
 Backups of tracking and settings do not back up your media files.
 
 ## Lifecycle and tags
@@ -84,6 +95,30 @@ Configure Jellyfin, Radarr, and Sonarr under **Settings → Connections**, then 
 the saved connections. Inspect a preview before enabling live scans. Use a local
 administrator or a Jellyfin administrator account for configuration and scan controls.
 
+## Run on Kubernetes
+
+Use the same image, port 8080, and the two persistent mounts above. This repository
+does not ship Kubernetes manifests.
+
+- **Run a single replica.** Scans are coordinated inside one process.
+- **Run as the user that owns `/app/logs`.** Network storage can record files written
+  by `root` as another user, and private backups are then refused. Set the pod
+  `securityContext` to that owner. For example, if the files belong to `99:100`:
+
+  ```yaml
+  securityContext:
+    runAsUser: 99
+    runAsGroup: 100
+  ```
+
+  That user also needs write access to the media mount for moves.
+- Use `GET /health` for liveness and readiness probes.
+- On a new empty `/app/logs`, copy the one-time setup code from the pod logs to
+  create the administrator.
+
+To confirm which build is running, check `build.short` in `/api/v1/readiness`
+(needs the integration token).
+
 ## Documentation
 
 | Guide | Covers |
@@ -100,18 +135,21 @@ administrator or a Jellyfin administrator account for configuration and scan con
 | [Integration setup](docs/integration-api-setup.md) | API token, API setup page, and widget troubleshooting. |
 | [API reference](docs/integration-api.md) | Routes, opt-ins, filters, and response semantics. |
 | [Dashboard widgets](docs/integration-widgets.md) | Homarr and Homepage examples. |
-| [Notifications](docs/operational-notifications.md) | Failure alerts and saved-destination tests. |
+| [Notifications](docs/operational-notifications.md) | Failure alerts, scan summaries, and saved-destination tests. |
+| [MCP server](docs/mcp-server.md) | Assistant diagnostics, approval-gated requests, and protected titles. |
+| [Metrics](docs/metrics.md) | Prometheus endpoint, probes, Grafana dashboard, and alert rules. |
+| [Branch and release workflow](docs/branch-workflow.md) | `staging`, candidate images, digest pins, and `:stable`. |
 | [Dashboard](docs/dashboard-redesign.md) | Navigation, full-show/season views, and browser checks. |
 | [Roadmap](docs/feature-roadmap.md) | Shipped work and remaining priorities. |
 
 ## Development and contributions
 
-The release source is on `main`. See [CONTRIBUTING.md](CONTRIBUTING.md) for local
+The release source is on `main`; changes are reviewed into `staging` first. See [CONTRIBUTING.md](CONTRIBUTING.md) for local
 setup, testing, and pull request guidance, and [SECURITY.md](SECURITY.md) for
 vulnerability reporting. Changes involving media operations need disposable-file
 tests and must preserve tracking and protection safeguards.
 
-The runtime is built from `docker/runtime.Dockerfile`. Deployment uses the Unraid
+The runtime is built from `docker/runtime.Dockerfile`. Unraid deployment uses the
 template; configure application options in the WebUI. No environment file, Compose
 configuration, or manual initialization command is required for a new empty appdata mount.
 
