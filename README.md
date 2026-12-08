@@ -22,7 +22,8 @@ history across container updates.
   exports Prometheus metrics with a Grafana dashboard and alert rules.
 - Lets an MCP assistant diagnose the collection and, optionally, request actions.
   A live scan or record removal waits for an administrator's approval.
-- Sends opt-in alerts for failed or blocked scans, and scan summaries.
+- Sends opt-in alerts for failed or blocked scans, scan summaries, and a weekly
+  Leaving Soon message to a family Discord channel.
 - Offers private backups, opt-in weekly automatic backups with a restore check,
   and explicit recovery of interrupted operations.
 

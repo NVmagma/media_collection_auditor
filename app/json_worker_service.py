@@ -54,6 +54,12 @@ def settings_snapshot():
             ORPHAN_CONSENT:saved.get(ORPHAN_CONSENT),SEASON_CONSENT:saved.get(SEASON_CONSENT)}
 
 
+def schedule_now(settings,now=None):
+    """The current time in the schedule's time zone."""
+    zone=ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
+    return (now or datetime.now(timezone.utc)).astimezone(zone)
+
+
 def next_daily(settings,now):
     if now.tzinfo is None: raise ValueError('Aware schedule clock required')
     raw=settings.get('DAILY_RUN_TIME') or '02:00'
@@ -325,6 +331,16 @@ def _backup_after(record):
         _automatic_backup()
 
 
+def _family_message(record):
+    """Weekly Leaving Soon message. Never affects the scan result."""
+    try:
+        from app.leaving_soon_message import after_scheduled_scan
+        values=SERVICE.load_settings()
+        after_scheduled_scan(record,values,now=schedule_now(values,SERVICE.clock()))
+    except Exception:
+        print('[LEAVING SOON] The weekly message could not start.',flush=True)
+
+
 def _automatic_backup():
     """After a scan has released the state lock. Never affects the scan result."""
     try:
@@ -355,7 +371,8 @@ def run_service(*,stop=None):
                 _backup_after(SERVICE.run_once(trigger='manual')); target=next_daily(SERVICE.load_settings(),SERVICE.clock())
             elif now >= target:
                 if (now-target).total_seconds() <= 60:
-                    _backup_after(SERVICE.run_once(trigger='scheduled'))
+                    record=SERVICE.run_once(trigger='scheduled')
+                    _backup_after(record); _family_message(record)
                 target=next_daily(SERVICE.load_settings(),SERVICE.clock())
         except Exception:
             with SERVICE.lock: SERVICE.execution_blocked=True
