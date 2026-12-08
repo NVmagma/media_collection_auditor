@@ -54,3 +54,11 @@ def test_scheduled_and_manual_live_scans_check_but_manual_preview_does_not(monke
     service._backup_after({'trigger': 'manual', 'dry_run': False})
     service._backup_after({'trigger': 'scheduled', 'dry_run': True})
     assert calls.call_count == 2
+
+
+def test_failure_log_names_the_cause_without_paths(capsys):
+    from app.auto_backup import _reason
+    assert _reason(RuntimeError('Private owned backup files required')) == 'RuntimeError: Private owned backup files required'
+    assert _reason(PermissionError(13, 'Permission denied', '/private/path')) == 'PermissionError: Permission denied'
+    assert _reason(RuntimeError('bad file /private/path')) == 'RuntimeError'
+    assert _reason(ValueError('secret')) == 'ValueError'
