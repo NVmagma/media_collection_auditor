@@ -6,11 +6,14 @@ from app.json_tracking_store import JsonTrackingStore
 from app.media_libraries import configured_media_libraries, split_media_key
 from app.operational_notifications import _deliver
 from app.protected_titles import protected_pairs
+from app.tv_season_deletion_policy import validate_season_deletion
+from app.tv_season_policy import ARCHIVE
 
 WEBHOOK = 'NOTIFY_FAMILY_DISCORD_WEBHOOK_URL'
 ENABLED = 'NOTIFY_FAMILY_LEAVING_SOON'
 FRIDAY = 4
 LIMIT = 1900  # Discord refuses messages over 2000 characters.
+SEASONS = 'TV Seasons'
 
 
 def _on(settings, key, default='false'):
@@ -34,6 +37,31 @@ def leaving_titles(state, settings, protected):
     return sorted(rows)
 
 
+def leaving_seasons(state, settings, protected, *, zone):
+    """Staged seasons with their dates, only while season deletion is on; otherwise they do not leave."""
+    try:
+        if not validate_season_deletion(settings):
+            return []
+        days = int(settings.get('HOLDING_DAYS', '7'))
+    except (ValueError, TypeError, RuntimeError):
+        return []
+    rows = []
+    archive = state.get(ARCHIVE, {})
+    for key, record in (archive.items() if isinstance(archive, dict) else ()):
+        try:
+            library, title, season = key.split('/')
+            if (library, title) in protected:
+                continue
+            staged = datetime.fromisoformat(record['staged_at'])
+            if staged.tzinfo is None:
+                continue
+            leaves = (staged + timedelta(days=days)).astimezone(zone).date()
+            rows.append((leaves, SEASONS, f'{title}, Season {int(season)}'))
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            continue
+    return sorted(rows)
+
+
 def _plain(text):
     """Keep a folder name from being read as Discord formatting or a link."""
     text = ''.join(' ' if ord(c) < 32 else c for c in text)
@@ -48,6 +76,8 @@ def compose(rows, *, today, favorites_keep):
         return None
     footer = ('\nWant to keep one? Tap the heart (favorite) on it in Jellyfin.' if favorites_keep
               else '\nWant to keep one? Let your server admin know.')
+    if any(row[1] == SEASONS for row in rows):
+        footer += '\nA favorite does not keep a single season; ask your server admin for those.'
     lines, library_shown, shown = ['**Leaving Soon on Jellyfin**'], None, 0
     for leaves, library, title in sorted(rows, key=lambda row: (row[1], row[0], row[2])):
         when = 'any day now' if leaves <= today else f'{leaves:%a %b} {leaves.day}'
@@ -68,7 +98,9 @@ def send(settings, *, now, deliver=_deliver, test=False):
     try:
         with JsonTrackingStore(settings.get('STATE_FILE', '/app/logs/auditor_state.json')).session() as session:
             session.verify()
-            rows = leaving_titles(session.state, settings, protected_pairs())
+            protected = protected_pairs()
+            rows = (leaving_titles(session.state, settings, protected)
+                    + leaving_seasons(session.state, settings, protected, zone=now.tzinfo))
         message = compose(rows, today=now.date(), favorites_keep=_on(settings, 'FAVORITES_TRIGGER_KEEP', 'true'))
         if message is None:
             if not test:
