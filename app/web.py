@@ -1553,7 +1553,7 @@ def test_notification(kind):
         same_origin = False
     if not same_origin or request.headers.get('X-Auditor-Action') != 'test-notification':
         return {'ok': False, 'message': 'Invalid test request.'}, 403
-    if kind not in ('discord', 'ntfy', 'webhook'):
+    if kind not in ('discord', 'ntfy', 'webhook', 'family'):
         return {'ok': False, 'message': 'Unknown notification service.'}, 404
     from app.json_worker_service import settings_snapshot
     from app.operational_notifications import test_destination
@@ -1562,7 +1562,17 @@ def test_notification(kind):
         saved = settings_snapshot()
     except ValueError:
         return {'ok': False, 'message': 'Saved settings require review before testing.'}, 409
-    ok, message = test_destination(saved, kind)
+    if kind == 'family':
+        from app.json_worker_service import schedule_now
+        from app.leaving_soon_message import send
+        try: outcome = send(saved, now=schedule_now(saved), test=True)
+        except Exception: outcome = 'failed'
+        ok, message = outcome == 'sent', {
+            'sent': 'Discord accepted the test list. Check the family channel.',
+            'no_destination': 'Save a Family Discord Webhook before testing.',
+        }.get(outcome, 'Delivery could not be confirmed. Check the saved webhook.')
+    else:
+        ok, message = test_destination(saved, kind)
     return {'ok': ok, 'message': message}, 200, {'Cache-Control': 'no-store'}
 
 

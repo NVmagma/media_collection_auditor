@@ -15,6 +15,18 @@ in Dry Run also require `NOTIFY_ON_DRY_RUN=true`.
 
 A completed scan re-arms all three problem alerts.
 
+## Weekly family message
+
+For household members who only use Jellyfin. Create a webhook in a Discord channel they can
+read, save it as **Family Discord Webhook**, and turn on **Weekly Family Leaving Soon Message**.
+On Fridays, after a completed live daily scan, it lists the titles in Holding with the date each
+one leaves Leaving Soon and how to keep it. Nothing is sent in Dry Run or when nothing is leaving.
+
+- It includes title names, so they are stored by Discord. It never carries alerts, paths or usernames.
+- Titles on the auditor's protection list are left out. Staged TV seasons are not listed.
+- One attempt per Friday. A failed or skipped Friday scan means no message that week.
+- **Send Family message test** posts the current list right away, marked as a test.
+
 ## Test saved delivery
 
 Apply settings first, then use the destination's test button. Each click sends one
