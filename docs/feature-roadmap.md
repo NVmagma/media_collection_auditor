@@ -18,6 +18,17 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 - Read-only authenticated APIs, Homarr/Homepage examples, and saved notification delivery tests.
 - `one-season` TV staging, `keep-all` restoration, and separate full-show/season Holding views.
 - Separate default-off consent for whole-title Removal deletion and expired staged-season deletion.
+- Bottleneck diagnostics, per-title details, and an MCP server with approval-gated action
+  requests, a forced-preview scan, and an auditor-local protection list.
+- Opt-in folder moves on NFS, and an option to skip Jellyfin users without library access.
+- Admin **Forget this record** action for titles whose folder no longer exists.
+- Alerts for pending operations and settings problems, with an optional scan summary.
+- Next scan page, per-title history, and Review next steps, including future-dated files
+  and a Jellyfin rescan button.
+- Cleanup handles Jellyfin chapter exports and shows listed with no episodes.
+- Opt-in weekly backups with a restore check, run after scheduled and manual live scans.
+- Prometheus `/metrics`, deleted-size record, Grafana dashboard, and alert rules.
+- Faster Overview and Review pages.
 
 ## Next priorities
 
@@ -64,6 +75,14 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
    `ENABLE_SEASON_PRUNING=false`, no direct filesystem delete; `tests/test_action_limits.py`.
    **No production raise here**; `AGENTS.md` "higher action limits only after a
    separate tested rollout"; safety invariants.
+
+Also under consideration:
+
+- A Jellyfin "Leaving Soon" view for family accounts.
+- Faster title rendering on Overview and Review.
+- Draining a Removal backlog faster, which needs its own tested rollout.
+
+Not yet verified in a live install: the Grafana dashboard and Prometheus rules.
 
 Roadmap items are proposals rather than a delivery schedule. Deletion safeguards,
 unknown-state handling, persistent clocks, and disposable testing remain release
