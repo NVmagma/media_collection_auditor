@@ -1,5 +1,6 @@
 """Opt-in weekly private backup with a restore-copy check. Never restores or deletes anything."""
 import os
+import re
 import time
 
 from app import backup_workspace as workspace
@@ -24,6 +25,14 @@ def newest_verified_age(config_file, *, now=None):
     return None
 
 
+def _reason(error):
+    """A short cause for the log, without file paths or file contents."""
+    detail = error.strerror if isinstance(error, OSError) else str(error) if isinstance(error, RuntimeError) else None
+    if detail and re.fullmatch(r"[A-Za-z0-9 ;,'-]{1,120}", detail):
+        return f'{type(error).__name__}: {detail}'
+    return type(error).__name__
+
+
 def run_if_due(settings, *, state_file, config_file, notifications, workspace_api=workspace, age=newest_verified_age):
     """Return 'disabled', 'not_due', 'created' or 'failed'. A failure alerts and changes no active file."""
     if str(settings.get('AUTO_BACKUP_ENABLED', 'false')).strip().lower() != 'true':
@@ -36,8 +45,8 @@ def run_if_due(settings, *, state_file, config_file, notifications, workspace_ap
             return 'not_due'
         created = workspace_api.create(state_file=state_file, config_file=config_file)
         workspace_api.test_restore(config_file=config_file, identifier=created['id'])
-    except Exception:
-        print('[BACKUP] Automatic backup or restore check failed; open Backups to review.', flush=True)
+    except Exception as error:
+        print(f'[BACKUP] Automatic backup or restore check failed ({_reason(error)}); open Backups to review.', flush=True)
         notifications.emit(settings, 'backup_failed')
         return 'failed'
     notifications.clear('backup_failed')
