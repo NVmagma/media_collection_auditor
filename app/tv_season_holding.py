@@ -6,6 +6,34 @@ from app.title_identity import validate_title_folder
 from app.tv_season_move import ARCHIVE, SEASON_FOLDER
 
 
+CHECK_REASONS = {
+    'keep_all_tag': 'A keep-all or keep-forever tag keeps every season. It overrides one-season.',
+    'seasons_in_holding': 'Staged seasons are in Leaving Soon; nothing else to do yet.',
+    'only_latest_season': 'No older season with video files to stage.',
+    'no_season_choices': 'Nothing to stage or restore.',
+    'season_plan_blocked': 'Skipped: the season layout could not be decided safely.',
+    'season_preflight_error': 'Skipped: a safety check failed. Preview this show in Tracking Review.',
+}
+
+
+def last_season_check(history, *, display_zone=None):
+    """Per-show season results from the newest completed live scan, or None."""
+    for record in history:
+        if not isinstance(record, dict) or record.get('dry_run') is not False or record.get('result') != 'completed':
+            continue
+        entries = record.get('skipped_season_actions')
+        rows = [{'title': entry['title'], 'detail': CHECK_REASONS[entry['reason']]}
+                for entry in (entries if isinstance(entries, list) else ())
+                if isinstance(entry, dict) and isinstance(entry.get('title'), str)
+                and entry.get('reason') in CHECK_REASONS]
+        if not rows:
+            return None
+        stamp = record.get('finished_at') or record.get('started_at')
+        return {'rows': sorted(rows, key=lambda row: row['title'].casefold()),
+                'checked': observation_datetime(stamp, display_zone) if stamp else None}
+    return None
+
+
 def holding_seasons(state, *, holding_days, display_zone=None, now=None):
     now = datetime.now(timezone.utc) if now is None else now
     archive = state.get(ARCHIVE, {})

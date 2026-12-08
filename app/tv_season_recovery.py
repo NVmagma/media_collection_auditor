@@ -18,7 +18,7 @@ from app.tv_season_move import ARCHIVE, SEASON_FOLDER, _identity, verify_season_
 
 
 def recover_season(store, *, settings, expected=None, monitoring_factory=SonarrSeasonMonitoring):
-    """Review or confirm an action that already completed. Do not repeat it."""
+    """Confirm a completed move, or cancel one that never happened. Do not repeat it."""
     if expected is not None and (not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected)):
         raise ValueError('Fresh season recovery review required')
     with store.session() as session, ExitStack() as stack:
@@ -56,8 +56,14 @@ def recover_season(store, *, settings, expected=None, monitoring_factory=SonarrS
         if identities != details['parent_identities']:
             raise RuntimeError('Journaled season parent changed')
         source, destination = parents
+        try:
+            os.stat(name, dir_fd=destination, follow_symlinks=False)
+            unperformed = False
+        except FileNotFoundError:
+            unperformed = True
+        present, absent = (source, destination) if unperformed else (destination, source)
         witness = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK,
-                          dir_fd=destination)
+                          dir_fd=present)
         stack.callback(os.close, witness)
         binding = capture_rename_mount_binding(source, destination, witness)
 
@@ -71,8 +77,9 @@ def recover_season(store, *, settings, expected=None, monitoring_factory=SonarrS
                 finally:
                     os.close(fd)
             assert_rename_mount_binding(binding, source, destination, witness)
-            verify_season_location(destination, source, name, season, record['identity'])
-            if media_fingerprint(witness) != (details['fingerprint'], details['file_count']):
+            verify_season_location(present, absent, name, season, record['identity'])
+            # Cancelling changes nothing, so later edits to an unmoved season do not matter.
+            if not unperformed and media_fingerprint(witness) != (details['fingerprint'], details['file_count']):
                 raise RuntimeError('Journaled season contents changed')
 
         verify()
@@ -80,16 +87,35 @@ def recover_season(store, *, settings, expected=None, monitoring_factory=SonarrS
             token=settings.get('SONARR_API_KEY', ''), source_path=record['sonarr_path'],
             title_folder=title, series_id=record['sonarr_series_id'], season=season)
         wanted = record['previous_monitoring'] if restore else False
-        if monitor.endpoint_identity != record['sonarr_endpoint'] or monitor.read() is not wanted or monitor.read() is not wanted:
+        if unperformed:
+            # Sonarr must be back to how it was before the attempt: monitored as recorded for
+            # a staging, still unmonitored for a restoration.
+            wanted = False if restore else record['previous_monitoring']
+            if monitor.endpoint_identity != record['sonarr_endpoint']:
+                raise RuntimeError('Sonarr connection changed')
+            observed = monitor.read()
+            if observed is not wanted or monitor.read() is not wanted:
+                verify()
+                if expected is not None:
+                    raise RuntimeError('Season recovery review changed')
+                return {'status': 'season_not_moved_sonarr_differs', 'review_fingerprint': '',
+                        'season': season, 'restored': restore, 'monitored_wanted': wanted,
+                        'required_action': 'fix_sonarr_monitoring'}
+        elif monitor.endpoint_identity != record['sonarr_endpoint'] or monitor.read() is not wanted or monitor.read() is not wanted:
             raise RuntimeError('Sonarr monitoring outcome could not be verified')
         verify()
-        fingerprint = sha256(json.dumps([session._identity, journal, wanted],
+        action = 'cancel_unperformed_season_move' if unperformed else 'acknowledge_season_move'
+        fingerprint = sha256(json.dumps([session._identity, journal, wanted, action],
                                         sort_keys=True).encode()).hexdigest()
         if expected is None:
-            return {'status': 'season_move_reviewed', 'review_fingerprint': fingerprint,
-                    'season': season, 'restored': restore, 'required_action': 'acknowledge_season_move'}
+            return {'status': 'season_not_moved' if unperformed else 'season_move_reviewed', 'review_fingerprint': fingerprint,
+                    'season': season, 'restored': restore, 'required_action': action}
         if not hmac.compare_digest(expected, fingerprint):
             raise RuntimeError('Season recovery review changed')
+        if unperformed:
+            control['journal'] = None
+            session.checkpoint()
+            return {'status': 'season_move_cancelled', 'season': season, 'restored': restore}
         os.fsync(source)
         os.fsync(destination)
         verify()

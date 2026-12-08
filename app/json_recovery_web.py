@@ -84,10 +84,10 @@ def create_blueprint(is_admin,load_settings=settings_snapshot):
                     from app.tv_season_recovery import recover_season
                     if action == 'review':
                         review = recover_season(store, settings=values)
-                    elif action == 'acknowledge_season_move':
+                    elif action in ('acknowledge_season_move', 'cancel_unperformed_season_move'):
                         result = recover_season(store, settings=values, expected=request.form.get('fingerprint', ''))
                     else:
-                        raise ValueError('Season recovery only acknowledges verified outcomes')
+                        raise ValueError('Season recovery never repeats the folder move')
                     return render_template('json_recovery.html',pending=pending,review=review,result=result,error=None),200,{'Cache-Control':'no-store'}
                 if pending['kind']=='orphan_quarantine':
                     from app.json_orphan_quarantine import review_pending_quarantine,reconcile_pending_quarantine

@@ -65,6 +65,12 @@ existing displayed deadlines and deletion eligibility. To restore seasons, repla
 uses one season per show per scan. A completed move has a persistent season record.
 A proposal or a visible Jellyfin tag alone does not prove that files moved.
 
+## Why a show was not staged
+
+**Library → TV Shows → Holding → Last season check** lists each checked show that did not
+move a season in the newest completed live scan, with the reason. A common one: a show
+tagged both `one-season` and `keep-all` keeps every season. Previews do not update this list.
+
 ## Optional season deletion
 
 **Permanently Delete Expired TV Seasons** defaults to off under Settings → Safety.
@@ -98,6 +104,14 @@ A retained season-move intent pauses scans. **Operation Review** can acknowledge
 an already completed staging/restoration after checking the original directory
 identity, media fingerprint, and two fresh Sonarr monitoring reads. It does not
 repeat the rename or send another monitoring update.
+
+If the season never moved, review offers to cancel the intent. When Sonarr was already
+unmonitored by the attempt, set the season back to monitored in Sonarr first.
+
+The auditor needs write access to the season Holding directory, its show folders, and
+the season folder. Create the root as the same user the container runs as. When fixing
+ownership later, change only the directories (not `chown -R`): changing staged media
+files makes them ineligible for deletion.
 
 An interrupted season deletion requires manual review. The journal stays pending,
 and any partially removed files remain in the recorded `.season-delete-*`
