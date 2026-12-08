@@ -46,7 +46,7 @@ def create_blueprint(*,is_admin,paths,display_time):
                 elif action=='test_restore':result=workspace.test_restore(config_file=config_file,identifier=identifier)
                 else:return 'Unknown backup action.',400
                 session['backup_notice']={key:result[key] for key in ('status','id','test_id') if key in result}
-                return redirect(url_for('backups.page'),code=303)
+                return redirect(url_for('backups.page',_anchor='backup-result'),code=303)
             except StateLockBusy:
                 error='A scan or settings operation holds the state lock. Wait for it to finish; no backup retry was queued.';status=409
             except Exception:

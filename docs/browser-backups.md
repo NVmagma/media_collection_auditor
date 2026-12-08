@@ -57,6 +57,13 @@ with an image built from the fixture checkout's revision. The lab uses new state
 and media directories and runs in a container with networking disabled except
 for internal loopback.
 
+## Storage ownership
+
+The app must run as the user that owns the files in `/app/logs`. Backups are refused with
+`Private owned backup files required` otherwise. This can happen when network storage records
+files written by `root` as another user; run the container as that user instead (in Kubernetes,
+`securityContext.runAsUser` and `runAsGroup`).
+
 ## Weekly automatic backups
 
 Off by default (`AUTO_BACKUP_ENABLED`). After a scheduled scan or a manual live scan (not a manual
