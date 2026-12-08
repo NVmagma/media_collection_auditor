@@ -1,4 +1,5 @@
 import json
+import gzip
 import os
 import hmac
 import requests
@@ -161,6 +162,18 @@ def logout():
 
 ACTION_LOG_FILE = os.environ.get("ACTION_LOG_FILE", "/app/logs/auditor_actions.jsonl")
 STATE_FILE = os.environ.get("STATE_FILE", "/app/logs/auditor_state.json")
+
+
+@app.after_request
+def compress_dashboard(response):
+    """Compress the large dashboard pages. Pages that echo request input are deliberately left alone."""
+    if (request.endpoint in ("dashboard", "dashboard_review") and response.status_code == 200
+            and not response.direct_passthrough and "Content-Encoding" not in response.headers
+            and request.accept_encodings["gzip"] > 0):
+        response.set_data(gzip.compress(response.get_data(), compresslevel=5))
+        response.headers["Content-Encoding"] = "gzip"
+        response.vary.add("Accept-Encoding")
+    return response
 
 
 @app.after_request
@@ -758,29 +771,76 @@ def filesystem_stages(state, config, *, max_entries=None):
 _INSPECT_CACHE = {}
 _INSPECT_LOCK = threading.Lock()
 _INSPECT_TTL = 600
+_INSPECT_BUDGET = 0.3  # Seconds a page may spend checking folders it has no result for.
+_INSPECT_PENDING = {}
+_INSPECT_WORKER = None
 
 
-def _metadata_only_cached(path, inspect):
-    """Reuse a folder check while the folder's own entry is unchanged and the check is under 10 minutes old.
-
-    This only decides what the dashboard hides; cleanup and scans do their own fresh checks.
-    """
+def _folder_signature(path):
     try:
         info = os.stat(path)
-        signature = (info.st_ino, info.st_mtime_ns)
     except OSError:
-        return inspect(path)['status'] == 'metadata_only'  # Cannot identify the folder; never cache.
-    now = time.monotonic()
-    with _INSPECT_LOCK:
-        hit = _INSPECT_CACHE.get(path)
-    if hit and hit[0] == signature and now - hit[1] < _INSPECT_TTL:
-        return hit[2]
+        return None
+    return (info.st_ino, info.st_mtime_ns)
+
+
+def _inspect_and_remember(path, signature, inspect):
     result = inspect(path)['status'] == 'metadata_only'
     with _INSPECT_LOCK:
         if len(_INSPECT_CACHE) > 5000:
             _INSPECT_CACHE.clear()
-        _INSPECT_CACHE[path] = (signature, now, result)
+        _INSPECT_CACHE[path] = (signature, time.monotonic(), result)
     return result
+
+
+def _refresh_in_background():
+    global _INSPECT_WORKER
+    while True:
+        with _INSPECT_LOCK:
+            if not _INSPECT_PENDING:
+                _INSPECT_WORKER = None
+                return
+            path, inspect = _INSPECT_PENDING.popitem()
+        try:
+            signature = _folder_signature(path)
+            if signature is None:
+                raise OSError('Folder unavailable')
+            _inspect_and_remember(path, signature, inspect)
+        except Exception:
+            with _INSPECT_LOCK:
+                _INSPECT_CACHE.pop(path, None)  # Uncertain folders become visible again.
+
+
+def _queue_inspection(path, inspect):
+    global _INSPECT_WORKER
+    with _INSPECT_LOCK:
+        _INSPECT_PENDING[path] = inspect
+        if _INSPECT_WORKER is None:
+            _INSPECT_WORKER = threading.Thread(target=_refresh_in_background, daemon=True)
+            _INSPECT_WORKER.start()
+
+
+def _metadata_only_cached(path, inspect, deadline=None):
+    """Say whether the dashboard may hide this folder, without making the page wait for old results.
+
+    A result for an unchanged folder is used at once; one older than 10 minutes is also rechecked in the
+    background. A new or changed folder is checked now until `deadline`, then in the background and shown
+    meanwhile. This only decides what the dashboard hides; cleanup and scans do their own fresh checks.
+    """
+    signature = _folder_signature(path)
+    if signature is None:
+        return inspect(path)['status'] == 'metadata_only'  # Cannot identify the folder; never cache.
+    now = time.monotonic()
+    with _INSPECT_LOCK:
+        hit = _INSPECT_CACHE.get(path)
+    if hit and hit[0] == signature:
+        if now - hit[1] >= _INSPECT_TTL:
+            _queue_inspection(path, inspect)
+        return hit[2]
+    if deadline is not None and now >= deadline:
+        _queue_inspection(path, inspect)
+        return False
+    return _inspect_and_remember(path, signature, inspect)
 
 
 def visible_library_stages(stages, config):
@@ -789,15 +849,14 @@ def visible_library_stages(stages, config):
     from app.orphan_inventory import inspect_title
     visible = {stage: [] for stage in stages}
     hidden = 0
-    started = time.monotonic()
+    deadline = time.monotonic() + _INSPECT_BUDGET
     settings = {**os.environ, **config}
     for stage, items in stages.items():
         for item in items:
             metadata_only = False
             try:
-                if time.monotonic() - started < 2:
-                    paths, _ = stage_paths(settings, item['library'])
-                    metadata_only = _metadata_only_cached(paths[stage] + '/' + item['title'], inspect_title)
+                paths, _ = stage_paths(settings, item['library'])
+                metadata_only = _metadata_only_cached(paths[stage] + '/' + item['title'], inspect_title, deadline)
             except (OSError, RuntimeError, ValueError):
                 pass  # An unreadable or uncertain folder stays visible for review.
             if metadata_only: hidden += 1

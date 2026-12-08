@@ -1,5 +1,6 @@
 """Append audit summaries alongside the saved action logs."""
 import json
+import threading
 import os
 from collections import Counter
 from datetime import datetime, timezone
@@ -11,22 +12,45 @@ HISTORY_FILE = Path(os.environ.get("AUDIT_HISTORY_FILE", "/app/logs/audit_histor
 def now():
     return datetime.now(timezone.utc).isoformat()
 
-def read_history(limit=100):
-    if not HISTORY_FILE.exists():
-        return []
+_CACHED_RECORDS = 100
+_cache = None  # (file signature, newest records in file order)
+_cache_lock = threading.Lock()
+
+
+def _parse_newest(count):
+    """Parse only as many lines from the end of the file as are needed."""
+    with HISTORY_FILE.open(encoding="utf-8") as handle:
+        lines = handle.readlines()
     records = []
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+        except (ValueError, TypeError):
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+            if len(records) == count:
+                break
+    records.reverse()
+    return records
+
+
+def read_history(limit=100):
+    """Newest records first. Parsed records are reused until the file changes; do not edit nested values."""
+    global _cache
     try:
-        with HISTORY_FILE.open(encoding="utf-8") as handle:
-            for line in handle:
-                try:
-                    record = json.loads(line)
-                    if isinstance(record, dict):
-                        records.append(record)
-                except (ValueError, TypeError):
-                    continue
+        info = HISTORY_FILE.stat()
+        signature = (str(HISTORY_FILE), info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        with _cache_lock:
+            if not 0 < limit <= _CACHED_RECORDS:
+                records = _parse_newest(None)[-limit:]
+            else:
+                if _cache is None or _cache[0] != signature:
+                    _cache = (signature, _parse_newest(_CACHED_RECORDS))
+                records = _cache[1][-limit:]
+            return [dict(record) for record in reversed(records)]
     except OSError:
         return []
-    return list(reversed(records[-limit:]))
 
 def append_history(record):
     HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
