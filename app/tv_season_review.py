@@ -152,13 +152,14 @@ def inspect_show(title, settings, load_state):
         tags.add('keep-forever')
     try:
         marked = removal_marks.marked_seasons('TV', title)
+        returning = removal_marks.restore_seasons('TV', title)
     except removal_marks.MarksUnavailable:
-        marked = ()  # An unreadable removal list can only make the scan do less.
+        marked, returning = (), ()  # An unreadable list can only make the scan do less.
     plan = plan_seasons(tags=tags,
                         active=[number for number, item in seasons.items() if item['status'] == 'video_present'],
                         leaving_soon=staged.keys(), verified=True,
                         keep_all_tag=captured.get('KEEP_ALL_SEASONS_TAG', 'keep-all-seasons'),
-                        marked=marked)
+                        marked=marked, restore_marked=returning)
 
     return {'plan': plan, 'active_parent': active, 'holding_parent': holding / title,
             'active': seasons, 'staged': staged, 'series_id': series_id, 'sonarr_path': expected_path,

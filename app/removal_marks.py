@@ -67,10 +67,13 @@ def _read():
             season = row.get('season')
             if season is not None and (type(season) is not int or not 1 <= season <= 99):
                 raise ValueError
+            action = row.get('action', 'remove')
+            if action not in ('remove', 'restore') or (action == 'restore' and season is None):
+                raise ValueError
             key = (library, title, season)
             if key in entries:
                 raise ValueError
-            entries[key] = {'library': library, 'title': title, 'season': season, 'added_at': str(row['added_at']),
+            entries[key] = {'library': library, 'title': title, 'season': season, 'action': action, 'added_at': str(row['added_at']),
                             'added_by': str(row['added_by'])[:80], 'note': str(row.get('note', ''))[:NOTE_LIMIT]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise MarksUnavailable() from None
@@ -87,7 +90,21 @@ def marked_pairs():
 def marked_seasons(library, title):
     """Season numbers marked for removal in one show. Raises MarksUnavailable if the list cannot be trusted."""
     with _thread_lock:
-        return frozenset(season for lib, name, season in _read() if season is not None and (lib, name) == (library, title))
+        return frozenset(season for (lib, name, season), row in _read().items()
+                         if season is not None and (lib, name) == (library, title) and row['action'] == 'remove')
+
+
+def restore_seasons(library, title):
+    """Season numbers the administrator asked to return to the show. Raises MarksUnavailable if untrusted."""
+    with _thread_lock:
+        return frozenset(season for (lib, name, season), row in _read().items()
+                         if season is not None and (lib, name) == (library, title) and row['action'] == 'restore')
+
+
+def any_season_marks(library, title):
+    """True if any season of the show has a remove or restore mark."""
+    with _thread_lock:
+        return any(season is not None and (lib, name) == (library, title) for (lib, name, season) in _read())
 
 
 def is_marked(media_key):
@@ -124,7 +141,7 @@ def _locked():
 
 
 def _write(current):
-    rows = [{'library': row['library'], 'title': row['title'], 'season': row['season'], 'added_at': row['added_at'],
+    rows = [{'library': row['library'], 'title': row['title'], 'season': row['season'], 'action': row['action'], 'added_at': row['added_at'],
              'added_by': row['added_by'], 'note': row['note']} for row in current.values()]
     tmp = MARKS_FILE.with_name(MARKS_FILE.name + '.tmp')
     try:
@@ -145,22 +162,41 @@ def _current_for_update():
         raise MarksRefused('mark_list_unreadable') from None
 
 
-def add(library, title, *, by, note='', season=None):
+def add(library, title, *, by, note='', season=None, action='remove'):
     """Mark a title (or, with `season`, one TV season) for removal. Returns True if it was newly added, False if it was already marked."""
     if not valid_library_name(library) or not isinstance(title, str) or not title or title != title.strip() \
             or '/' in title or any(ord(c) < 32 or ord(c) == 127 for c in title) or len(title) > 255:
         raise MarksRefused('invalid_params')
     if season is not None and (type(season) is not int or not 1 <= season <= 99):
         raise MarksRefused('invalid_params')
+    if action not in ('remove', 'restore') or (action == 'restore' and season is None):
+        raise MarksRefused('invalid_params')
     key = (library, title, season)
     with _locked():
         current = _current_for_update()
-        if key in current:
+        if key in current and current[key]['action'] == action:
             return False
+        current.pop(key, None)  # The latest choice for a season replaces the earlier one.
         if len(current) >= MAX_TITLES:
             raise MarksRefused('mark_list_full')
-        current[key] = {'library': library, 'title': title, 'season': season, 'added_at': datetime.now(timezone.utc).isoformat(),
+        current[key] = {'library': library, 'title': title, 'season': season, 'action': action, 'added_at': datetime.now(timezone.utc).isoformat(),
                         'added_by': str(by)[:80], 'note': ' '.join(str(note or '').split())[:NOTE_LIMIT]}
+        _write(current)
+        return True
+
+
+def clear_season(library, title, season, action):
+    """Drop one season mark once it has been acted on. Returns True if there was one."""
+    with _thread_lock:
+        row = _read().get((library, title, season))
+    if row is None or row['action'] != action:
+        return False  # Nothing to clear: do not touch the lock or the file.
+    with _locked():
+        current = _current_for_update()
+        row = current.get((library, title, season))
+        if row is None or row['action'] != action:
+            return False
+        del current[(library, title, season)]
         _write(current)
         return True
 

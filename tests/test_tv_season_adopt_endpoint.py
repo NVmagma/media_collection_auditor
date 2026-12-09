@@ -24,3 +24,24 @@ def test_adopt_endpoint_checks_before_acting(monkeypatch):
     assert post(csrf='no') == 403 and post(origin='http://elsewhere') == 403 and post(extra=1) == 400
     assert calls == []
     assert post() == 200 and calls == [{'title': 'Show', 'name': 'Season 02'}]
+
+
+def test_return_endpoint_adopts_then_marks_a_restore(monkeypatch, tmp_path):
+    from app import removal_marks
+    monkeypatch.setattr(removal_marks, 'MARKS_FILE', tmp_path / 'marks.json')
+    removal_marks._cache.update(identity=None, entries={})
+    calls = []
+    monkeypatch.setattr(tv_season_adopt, 'adopt_season', lambda **kw: calls.append(kw) or {'status': 'season_adopted'})
+    app = Flask(__name__)
+    app.secret_key = 'synthetic'
+    app.register_blueprint(create_blueprint(is_admin=lambda: True, observations=lambda: None))
+    client = app.test_client()
+    with client.session_transaction() as saved:
+        saved['upcoming_csrf'] = 'token'
+
+    def post(**fields):
+        body = {'csrf': 'token', 'title': 'Show', 'name': 'Season 02', **fields}
+        return client.post('/api/return-season', headers={'Origin': 'http://localhost'}, json=body).status_code
+    assert post(name='Extras') == 400 and post(name='Season 00') == 400 and post(csrf='no') == 403 and calls == []
+    assert post() == 200 and calls == [{'title': 'Show', 'name': 'Season 02'}]
+    assert removal_marks.restore_seasons('TV', 'Show') == {2}
