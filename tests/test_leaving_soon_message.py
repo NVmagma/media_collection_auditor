@@ -79,3 +79,13 @@ def test_staged_seasons_are_listed_only_while_season_deletion_is_on(monkeypatch)
     assert rows == [(date(2026, 12, 15), 'TV Seasons', 'Show, Season 1')]
     text = message.compose(rows, today=date(2026, 12, 11), favorites_keep=True)
     assert 'Show, Season 1: Tue Dec 15' in text and 'not the Leaving Soon copy' in text
+
+
+def test_preview_returns_the_message_without_sending_or_changing_state(tmp_path):
+    from app.leaving_soon_message import preview
+    values = settings(tmp_path)
+    before = (tmp_path / 'state.json').read_bytes()
+    text = preview(values, now=FRIDAY)
+    assert 'Leaving Soon on Jellyfin' in text and 'Film \\(2020\\)' in text
+    assert (tmp_path / 'state.json').read_bytes() == before
+    assert preview(settings(tmp_path, queued={}), now=FRIDAY) is None

@@ -35,6 +35,21 @@ document.querySelectorAll('[data-test-service]').forEach(button => {
   });
 });
 
+const previewButton = document.getElementById('family-preview-button');
+if (previewButton) previewButton.addEventListener('click', async () => {
+  const box = document.getElementById('family-preview');
+  previewButton.disabled = true;
+  try {
+    const response = await fetch('/api/family-message-preview', {headers: {'Accept': 'application/json'}, credentials: 'same-origin'});
+    const data = await response.json();
+    box.textContent = data.ok ? data.text : (data.message || 'The preview could not be built.');
+  } catch (error) {
+    box.textContent = 'Request failed. Please try again.';
+  }
+  box.classList.remove('hidden-section');
+  previewButton.disabled = false;
+});
+
 // Track unsaved edits in this page only. Keep field values out of status text and storage.
 const editor = document.getElementById('settings-form');
 const draftStatus = document.getElementById('settings-draft-status');
