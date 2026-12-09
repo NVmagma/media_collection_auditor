@@ -72,6 +72,12 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 
 Also under consideration:
 
+- Decide from the auditor instead of Jellyfin: add a title or season to Keep or Removal (and Restore/Keep
+  for staged ones) from the Library, title and Leaving Soon pages. Requested by the owner 2026-12-09.
+  Design constraints: admin-only with CSRF, a confirmation step, written through the auditor's own state
+  or Jellyfin tags with a re-check under the worker lock, recorded in History, and approval-gated if it
+  moves or deletes media. Protect (auditor-local list) already exists and is the first step.
+
 - A Jellyfin "Leaving Soon" view for family accounts.
 - Faster title rendering on Overview and Review.
 - Draining a Removal backlog faster, which needs its own tested rollout.
