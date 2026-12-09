@@ -1,0 +1,26 @@
+"""The adopt endpoint needs an administrator, the same origin and a token, and only the expected fields."""
+from flask import Flask
+
+from app import tv_season_adopt
+from app.upcoming_web import create_blueprint
+
+
+def test_adopt_endpoint_checks_before_acting(monkeypatch):
+    calls = []
+    monkeypatch.setattr(tv_season_adopt, 'adopt_season', lambda **kw: calls.append(kw) or {'status': 'season_adopted'})
+    admin = [False]
+    app = Flask(__name__)
+    app.secret_key = 'synthetic'
+    app.register_blueprint(create_blueprint(is_admin=lambda: admin[0], observations=lambda: None))
+    client = app.test_client()
+    with client.session_transaction() as saved:
+        saved['upcoming_csrf'] = 'token'
+
+    def post(origin='http://localhost', **fields):
+        body = {'csrf': 'token', 'title': 'Show', 'name': 'Season 02', **fields}
+        return client.post('/api/adopt-season', headers={'Origin': origin}, json=body).status_code
+    assert post() == 403
+    admin[0] = True
+    assert post(csrf='no') == 403 and post(origin='http://elsewhere') == 403 and post(extra=1) == 400
+    assert calls == []
+    assert post() == 200 and calls == [{'title': 'Show', 'name': 'Season 02'}]

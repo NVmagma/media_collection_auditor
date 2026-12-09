@@ -266,9 +266,9 @@
           {% else %}<p class="empty">No seasons staged in Leaving Soon.</p>{% endif %}
           {% if untracked_seasons and (untracked_seasons.rows or untracked_seasons.incomplete) %}
           <h5>Untracked folders in season Holding ({{ untracked_seasons.rows|length }}{% if untracked_seasons.incomplete %}+{% endif %})</h5>
-          <p class="muted">The auditor has no record of these, so it will not move, restore or delete them, and it may skip the whole show until they are sorted out. To fix one: if it belongs back in the show, move the folder back into the show's folder yourself and run a scan; if it should stay, leave it. Nothing here is changed by the auditor.</p>
+          <p class="muted">The auditor has no record of these, so it will not move, restore or delete them, and it may skip the whole show until they are sorted out. To fix one: if it belongs back in the show, move the folder back into the show's folder yourself and run a scan; if it should stay, leave it. Admins can <strong>Adopt</strong> a season folder: it is recorded as a staged season starting a fresh grace period (so it follows the normal rules) and Sonarr is set to not monitor it. Adopting moves nothing.</p>
           {% if untracked_seasons.rows %}<div class="table-wrap"><table><thead><tr><th>Show</th><th>Folder</th><th>What it is</th></tr></thead><tbody>
-          {% for row in untracked_seasons.rows %}<tr><td>{{ row.show }}</td><td>{{ row.name or '(in Holding root)' }}</td><td>{{ row.why }}</td></tr>{% endfor %}
+          {% for row in untracked_seasons.rows %}<tr><td>{{ row.show }}</td><td>{{ row.name or '(in Holding root)' }}</td><td>{{ row.why }}{% if row.kind == 'season' and viewer.admin and keep_csrf %}<br><button type="button" class="adopt-season" data-show="{{ row.show }}" data-name="{{ row.name }}" data-csrf="{{ keep_csrf }}">Adopt</button>{% endif %}</td></tr>{% endfor %}
           </tbody></table></div>{% endif %}
           {% if untracked_seasons.incomplete %}<p class="notice warning" role="status">Some Holding folders could not be read or the list was cut off.</p>{% endif %}
           {% endif %}
