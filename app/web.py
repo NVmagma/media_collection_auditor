@@ -1597,6 +1597,23 @@ def test_notification(kind):
     return {'ok': ok, 'message': message}, 200, {'Cache-Control': 'no-store'}
 
 
+@app.get('/api/family-message-preview')
+def family_message_preview():
+    """What the weekly family message would say right now. Admin-only and read-only; sends nothing."""
+    if not admin_authorized():
+        return {'ok': False, 'message': 'Administrator access required.'}, 403
+    from app.json_worker_service import schedule_now, settings_snapshot
+    from app.leaving_soon_message import preview
+    try:
+        saved = settings_snapshot()
+        text = preview(saved, now=schedule_now(saved))
+    except Exception:
+        return {'ok': False, 'message': 'The preview could not be built. Saved tracking or settings need review.'}, 409, \
+            {'Cache-Control': 'no-store'}
+    return {'ok': True, 'text': text or 'Nothing is leaving right now, so no message would be sent.'}, 200, \
+        {'Cache-Control': 'no-store'}
+
+
 @app.get('/api/run-status')
 def run_button_status():
     if not admin_authorized(): return {'ok':False},401

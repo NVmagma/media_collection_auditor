@@ -50,6 +50,8 @@
 {% for service in ['jellyfin', 'radarr', 'sonarr'] %}
 <div class="connection-test-row"><span>{{ service|capitalize }}</span><button type="button" class="test-button" data-test-service="{{ service }}">Test Connection</button><span class="test-result" data-test-result="{{ service }}" role="status" aria-live="polite"></span></div>
 {% endfor %}
+<div class="connection-test-row"><span>Family message</span><button type="button" id="family-preview-button">Preview family message</button><span class="muted">Shows what would be sent now. Sends nothing.</span></div>
+<pre id="family-preview" class="hidden-section family-preview" role="status"></pre>
 </div>
 {% endif %}
 {% if group == 'Notifications' %}
