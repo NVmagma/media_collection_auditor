@@ -38,6 +38,14 @@ class LibraryInventory:
     media_type: str | None = None
 
 
+def _has_season_marks(folder):
+    from app import removal_marks
+    try:
+        return bool(removal_marks.marked_seasons('TV', folder))
+    except removal_marks.MarksUnavailable:
+        return False
+
+
 def collect_readonly_plan(*, snapshot, inventories, settings, now,
         jellyfin_factory=ScheduledJellyfinGET, arr_factory=ArrCatalogGET,
         timer=monotonic, maximum_seconds=3600, maximum_titles=100000):
@@ -123,7 +131,8 @@ def collect_readonly_plan(*, snapshot, inventories, settings, now,
                         check_empty_series=title.blocker=='no_video',**season_args)
                     if (supports_season_retention(inventory.library, inventory.media_type) and season_enabled
                             and result['status'] == 'shape_valid_untrusted'
-                            and (season_args or 'one-season' in (result.get('observed_tags') or ()))):
+                            and (season_args or 'one-season' in (result.get('observed_tags') or ())
+                                 or _has_season_marks(title.folder))):
                         # Restore staged seasons first, but do not let one-season hide a Keep rescue.
                         action, _ = decide(title.stage, None, title.threshold_days,
                                            result['signals'], favorites == 'true')

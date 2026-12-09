@@ -137,6 +137,9 @@ document.querySelectorAll('.inspect-title').forEach(button => button.addEventLis
     removeButton.dataset.title = keepButton.dataset.title;
     removeButton.disabled = false;
     removeButton.classList.toggle('hidden-section', stage !== 'Waiting');
+    const seasonBox = document.getElementById('inspector-season');
+    seasonBox.classList.toggle('hidden-section', row.dataset.mediaLibrary !== 'TV' || stage === 'Keep');
+    document.getElementById('inspector-season-number').value = '';
     keep.classList.toggle('hidden-section', stage === 'Keep' || !row.dataset.mediaLibrary);
   }
   document.getElementById('title-inspector').classList.remove('hidden-section');
@@ -168,6 +171,22 @@ if (removeButton) removeButton.addEventListener('click', async () => {
     if (result.ok) { alert('Marked. The next live scan will move it to Holding.'); closeInspector(true); }
     else { alert(result.message); removeButton.disabled = false; }
   } catch (_) { alert('The request could not be sent.'); removeButton.disabled = false; }
+});
+const seasonButton = document.getElementById('inspector-season-button');
+if (seasonButton) seasonButton.addEventListener('click', async () => {
+  const number = parseInt(document.getElementById('inspector-season-number').value, 10);
+  const show = document.getElementById('inspector-remove-button').dataset.title;
+  if (!(number >= 1 && number <= 99)) { alert('Enter a season number from 1 to 99.'); return; }
+  if (!confirm('Mark Season ' + number + ' of "' + show + '" for removal? The next live scan stages it in Leaving Soon (one season per show per scan). Keep tags and protection still win, and nothing is deleted without season deletion enabled. You can clear the mark under Action requests.')) return;
+  seasonButton.disabled = true;
+  try {
+    const response = await fetch('/api/remove-title', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({csrf: seasonButton.dataset.csrf, library: 'TV', title: show, season: number})});
+    const result = await response.json();
+    if (result.ok) { alert('Marked. The next live scan will stage that season.'); closeInspector(true); }
+    else alert(result.message);
+  } catch (_) { alert('The request could not be sent.'); }
+  seasonButton.disabled = false;
 });
 document.body.classList.add('dashboard-ready');
 let initialWorkspace = document.body.dataset.initialWorkspace || 'Overview';
