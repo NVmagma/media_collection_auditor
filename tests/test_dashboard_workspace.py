@@ -112,3 +112,10 @@ def test_live_dashboard_discloses_independent_five_move_limits():
     assert 'data-action-limit="10"' in page
     assert 'Up to five Movie and five TV actions per scan' in page
     assert 'Permanent deletion disabled' in page
+
+
+def test_details_dialog_offers_keep_only_to_admins():
+    admin = render_workspace(admin=True).get_data(as_text=True)
+    viewer = render_workspace(admin=False).get_data(as_text=True)
+    assert 'id="inspector-keep-button"' in admin and 'data-media-library="Movies"' in admin
+    assert 'inspector-keep-button' not in viewer.replace('getElementById', '')
