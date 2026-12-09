@@ -114,6 +114,21 @@ class JSONWorkerService:
         with JsonTrackingStore(values.get('STATE_FILE','/app/logs/auditor_state.json')).session() as session:
             return admission_status(session.state,now=self.clock())
 
+    def blocked_reason(self):
+        """Which check is holding scans, as a fixed code. Read-only."""
+        try:
+            values,_=validate_policy(self.load_settings())
+            dry=_bool(values,'DRY_RUN','true')
+        except Exception: return 'settings'
+        if not dry:
+            from app.protected_titles import ProtectionUnavailable, protected_pairs
+            try: protected_pairs()
+            except ProtectionUnavailable: return 'protection_list'
+        try:
+            if self.gate(values)['status'] == 'review_required': return 'operation'
+        except Exception: pass
+        return 'unknown'
+
     def request(self,*,expected_dry_run=None,force_preview=False):
         with self.lock:
             if self.running or self.queued: return {'status':'busy'}
