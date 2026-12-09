@@ -35,3 +35,19 @@ def test_show_season_status_merges_staged_and_last_check():
     rows = show_season_status(staged, check)
     assert [(row['title'], row['status']) for row in rows] == [('C Show', 'Staged'), ('A Show', 'Skipped'), ('B Show', 'Kept')]
     assert 'Seasons 1, 2' in rows[0]['detail'] and show_season_status([], None) == []
+
+
+def test_untracked_folders_in_season_holding_are_reported_read_only(tmp_path):
+    from app.tv_season_holding import untracked_folders
+    (tmp_path / 'Tracked Show' / 'Season 01').mkdir(parents=True)
+    (tmp_path / 'Daredevil' / 'Season 02').mkdir(parents=True)
+    (tmp_path / 'Daredevil' / 'extras').mkdir()
+    (tmp_path / '.hidden').mkdir()
+    (tmp_path / 'stray.txt').write_text('x')
+    state = {'tv_leaving_soon_seasons': {'TV/Tracked Show/1': {'name': 'Season 01'}}}
+    result = untracked_folders(tmp_path, state)
+    got = {(row['show'], row['name'], row['kind']) for row in result['rows']}
+    assert got == {('Daredevil', 'Season 02', 'season'), ('Daredevil', 'extras', 'other'), ('stray.txt', '', 'other')}
+    assert result['incomplete'] is False
+    assert untracked_folders(tmp_path / 'missing', state) == {'rows': [], 'incomplete': False}
+    assert (tmp_path / 'Daredevil' / 'Season 02').is_dir()
