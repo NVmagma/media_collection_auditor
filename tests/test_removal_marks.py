@@ -98,3 +98,23 @@ def test_season_endpoint_validates_the_number_and_library():
                            json={'csrf': 'token', 'library': 'TV', 'title': 'Show', **fields}).status_code
     assert post(season=0) == 400 and post(season='2') == 400 and post(season=2, library='Movies') == 400
     assert post(season=2) == 200 and removal_marks.marked_seasons('TV', 'Show') == {2}
+
+
+def test_return_marks_restore_a_staged_season_and_replace_a_remove_mark():
+    from app.tv_season_policy import plan_seasons
+    removal_marks.add('TV', 'Show', by='t', season=2)
+    removal_marks.add('TV', 'Show', by='t', season=2, action='restore')
+    assert removal_marks.marked_seasons('TV', 'Show') == frozenset() and removal_marks.restore_seasons('TV', 'Show') == {2}
+    assert removal_marks.any_season_marks('TV', 'Show') is True
+    with pytest.raises(removal_marks.MarksRefused):
+        removal_marks.add('TV', 'Show', by='t', action='restore')
+    args = dict(active=[1, 3], leaving_soon=[2], verified=True)
+    assert plan_seasons(tags=[], restore_marked=[2], **args).restore == (2,)
+    assert plan_seasons(tags=[], restore_marked=[], **args).restore == ()
+    assert plan_seasons(tags=[], restore_marked=[7], **args).restore == ()
+    assert plan_seasons(tags=['one-season'], restore_marked=[2], **args).restore == (2,)
+    assert 2 not in plan_seasons(tags=['one-season'], restore_marked=[2], **args).stage
+    assert plan_seasons(tags=[], restore_marked=[2], active=[1, 3], leaving_soon=[2], verified=False).blocked is True
+    assert removal_marks.clear_season('TV', 'Show', 2, 'remove') is False
+    assert removal_marks.clear_season('TV', 'Show', 2, 'restore') is True
+    assert removal_marks.any_season_marks('TV', 'Show') is False

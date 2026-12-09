@@ -173,4 +173,42 @@ def create_blueprint(*, is_admin, observations):
             return {'ok': False, 'message': 'Could not adopt the folder. Sonarr may have been changed; check the season.'}, 409
         return {'ok': True, **result}
 
+    @bp.post('/api/return-season')
+    def return_season():
+        from re import fullmatch
+        from app.state_lock import StateLockBusy
+        from app.tv_season_adopt import AdoptRefused, adopt_season
+        if not is_admin():
+            return {'ok': False, 'message': 'Administrator access required.'}, 403
+        body = request.get_json(silent=True)
+        token = body.get('csrf') if isinstance(body, dict) else None
+        origin = request.headers.get('Origin')
+        if (not origin or urlsplit(origin).netloc != request.host or not isinstance(token, str)
+                or not session.get('upcoming_csrf')
+                or not hmac.compare_digest(token.encode(), session['upcoming_csrf'].encode())):
+            return {'ok': False, 'message': 'Invalid request. Reload the page.'}, 403
+        if set(body) != {'csrf', 'title', 'name'}:
+            return {'ok': False, 'message': 'Invalid request.'}, 400
+        found = fullmatch(r'Season ([0-9]{1,4})', body['name']) if isinstance(body['name'], str) else None
+        if not found or not 1 <= int(found[1]) <= 99:
+            return {'ok': False, 'message': 'Invalid request.'}, 400
+        try:
+            try:
+                adopt_season(title=body['title'], name=body['name'])
+            except AdoptRefused as error:
+                if error.args[0] != 'already_tracked':
+                    raise
+            user = getattr(g, 'user', None) or {}
+            removal_marks.add('TV', body['title'], by=user.get('name') or 'administrator', season=int(found[1]),
+                              note='Return to the show requested from the dashboard', action='restore')
+        except AdoptRefused as error:
+            return {'ok': False, 'message': ADOPT_MESSAGES.get(error.args[0], 'Refused; nothing was changed.')}, 409
+        except StateLockBusy:
+            return {'ok': False, 'message': 'A scan or settings operation holds the lock. Try again shortly.'}, 409
+        except (removal_marks.MarksRefused, removal_marks.MarksUnavailable):
+            return {'ok': False, 'message': 'The folder was adopted but the return request could not be saved. Try Return again.'}, 409
+        except Exception:
+            return {'ok': False, 'message': 'Could not complete the request. Sonarr may have been changed; check the season.'}, 409
+        return {'ok': True, 'message': 'Return requested.'}
+
     return bp

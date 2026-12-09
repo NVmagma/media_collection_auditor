@@ -10,6 +10,7 @@ from app.tv_season_move import move_season
 from app.tv_season_delete import delete_season, eligible_for_deletion, expired_season
 from app.tv_season_deletion_policy import validate_season_deletion
 from app.tv_season_policy import ARCHIVE
+from app import removal_marks
 from app.tv_season_review import inspect_show
 
 
@@ -121,5 +122,10 @@ def apply_season_plans(attempt, *, titles, slots, settings, read_settings, compl
             # visibility only; behavior unchanged (session already re-verified; journal checked first)
             _record_skipped(skipped, title, season=season, reason='season_preflight_error', error=error)
             continue
+        if restore:
+            try:
+                removal_marks.clear_season('TV', title, season, 'restore')  # The request has been carried out.
+            except (removal_marks.MarksRefused, removal_marks.MarksUnavailable):
+                pass
         completed.append({'title': title, 'season': season, 'restored': restore})
         slots -= 1
