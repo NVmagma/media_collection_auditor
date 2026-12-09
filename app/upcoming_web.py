@@ -127,8 +127,11 @@ def create_blueprint(*, is_admin, observations):
             if (body.get('library'), body.get('title')) in protected_titles.protected_pairs():
                 return {'ok': False, 'message': 'That title is protected. Remove its protection first.'}, 409
             user = getattr(g, 'user', None) or {}
+            season = body.get('season')
+            if season is not None and (type(season) is not int or not 1 <= season <= 99 or body.get('library') != 'TV'):
+                return {'ok': False, 'message': 'Enter a season number from 1 to 99 for a TV show.'}, 400
             added = removal_marks.add(body.get('library'), body.get('title'), by=user.get('name') or 'administrator',
-                                      note='Marked for removal from the dashboard')
+                                      note='Marked for removal from the dashboard', season=season)
         except (protected_titles.ProtectionUnavailable, removal_marks.MarksRefused, removal_marks.MarksUnavailable):
             return {'ok': False, 'message': 'Could not mark the title; nothing was changed.'}, 409
         return {'ok': True, 'message': 'Marked.' if added else 'Already marked.'}

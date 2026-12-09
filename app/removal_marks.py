@@ -36,7 +36,7 @@ class MarksRefused(Exception):
 
 
 def entry_id(pair):
-    return hashlib.sha256('\0'.join(pair).encode('utf-8')).hexdigest()[:16]
+    return hashlib.sha256('\0'.join(str(part) for part in pair).encode('utf-8')).hexdigest()[:16]
 
 
 def _identity():
@@ -64,10 +64,13 @@ def _read():
             if (not valid_library_name(library) or not isinstance(title, str) or not title
                     or title != title.strip() or '/' in title or any(ord(c) < 32 or ord(c) == 127 for c in title)):
                 raise ValueError
-            key = (library, title)
+            season = row.get('season')
+            if season is not None and (type(season) is not int or not 1 <= season <= 99):
+                raise ValueError
+            key = (library, title, season)
             if key in entries:
                 raise ValueError
-            entries[key] = {'library': library, 'title': title, 'added_at': str(row['added_at']),
+            entries[key] = {'library': library, 'title': title, 'season': season, 'added_at': str(row['added_at']),
                             'added_by': str(row['added_by'])[:80], 'note': str(row.get('note', ''))[:NOTE_LIMIT]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise MarksUnavailable() from None
@@ -78,7 +81,13 @@ def _read():
 def marked_pairs():
     """(library, title folder) pairs currently marked. Raises MarksUnavailable if the list cannot be trusted."""
     with _thread_lock:
-        return frozenset(_read())
+        return frozenset((library, title) for library, title, season in _read() if season is None)
+
+
+def marked_seasons(library, title):
+    """Season numbers marked for removal in one show. Raises MarksUnavailable if the list cannot be trusted."""
+    with _thread_lock:
+        return frozenset(season for lib, name, season in _read() if season is not None and (lib, name) == (library, title))
 
 
 def is_marked(media_key):
@@ -89,7 +98,7 @@ def is_marked(media_key):
         pair = None
     with _thread_lock:
         entries = _read()  # Always read, so a damaged list is reported even for an odd key.
-        return pair in entries
+        return pair is not None and (*pair, None) in entries
 
 
 def entries():
@@ -115,7 +124,7 @@ def _locked():
 
 
 def _write(current):
-    rows = [{'library': row['library'], 'title': row['title'], 'added_at': row['added_at'],
+    rows = [{'library': row['library'], 'title': row['title'], 'season': row['season'], 'added_at': row['added_at'],
              'added_by': row['added_by'], 'note': row['note']} for row in current.values()]
     tmp = MARKS_FILE.with_name(MARKS_FILE.name + '.tmp')
     try:
@@ -136,19 +145,21 @@ def _current_for_update():
         raise MarksRefused('mark_list_unreadable') from None
 
 
-def add(library, title, *, by, note=''):
-    """Mark a title for removal. Returns True if it was newly added, False if it was already marked."""
+def add(library, title, *, by, note='', season=None):
+    """Mark a title (or, with `season`, one TV season) for removal. Returns True if it was newly added, False if it was already marked."""
     if not valid_library_name(library) or not isinstance(title, str) or not title or title != title.strip() \
             or '/' in title or any(ord(c) < 32 or ord(c) == 127 for c in title) or len(title) > 255:
         raise MarksRefused('invalid_params')
-    key = (library, title)
+    if season is not None and (type(season) is not int or not 1 <= season <= 99):
+        raise MarksRefused('invalid_params')
+    key = (library, title, season)
     with _locked():
         current = _current_for_update()
         if key in current:
             return False
         if len(current) >= MAX_TITLES:
             raise MarksRefused('mark_list_full')
-        current[key] = {'library': library, 'title': title, 'added_at': datetime.now(timezone.utc).isoformat(),
+        current[key] = {'library': library, 'title': title, 'season': season, 'added_at': datetime.now(timezone.utc).isoformat(),
                         'added_by': str(by)[:80], 'note': ' '.join(str(note or '').split())[:NOTE_LIMIT]}
         _write(current)
         return True
