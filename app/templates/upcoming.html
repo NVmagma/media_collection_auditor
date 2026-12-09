@@ -5,6 +5,14 @@
 <p>Titles whose timers will have run out by <strong>{{ data.at }}</strong>. This is an estimate from saved dates: the scan rechecks Jellyfin, Radarr/Sonarr and every safety gate, and may do less.</p>
 <p class="muted">{% if data.preview %}Preview mode: nothing will be moved or deleted.{% else %}At most {{ data.moves }} action(s) per scan and {{ data.deletions }} deletion per library.{% if not data.deletion %} Permanent deletion is off.{% endif %}{% endif %}</p>
 {% if data.freed %}<p>Deleted in recent recorded scans: about <strong>{{ data.freed }}</strong>.</p>{% endif %}
+{% if data.seasons is not none %}
+<section class="settings-section"><h2>Staged TV seasons ({{ data.seasons|length }})</h2>
+<p class="muted">{% if data.preview %}Preview mode: nothing will be deleted. {% endif %}At most one season is permanently deleted per scan. A favorite or keep tag on the show, or protecting it, blocks deletion.</p>
+{% if data.seasons %}<table><thead><tr><th>Show</th><th>Season</th><th>Eligible from</th><th></th></tr></thead><tbody>
+{% for row in data.seasons %}<tr><td>{{ row.title }}</td><td>{{ row.season }}</td><td>{{ row.when }}<br><span class="muted">{% if row.protected %}On your protection list; not deleted.{% elif row.due %}Could be deleted by the next scan.{% else %}Not yet.{% endif %}</span></td>
+<td>{% if csrf and not row.protected %}<button type="button" class="protect-title" data-library="{{ row.library }}" data-title="{{ row.title }}">Protect</button>{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted">None.</p>{% endif %}</section>
+{% endif %}
 {% for key, heading in [('delete', 'Could be deleted' if data.deletion and not data.preview else 'Waiting in Removal (deletion not active)'), ('removal', 'Could move to Removal'), ('holding', 'Could move to Holding'), ('held', 'Due, but held by the last scan'), ('protected', 'Due, but on your protection list')] %}
 <section class="settings-section"><h2>{{ heading }} ({{ data.totals[key] }})</h2>
 {% if data.groups[key] %}<table><thead><tr><th>Library</th><th>Title</th><th>Days in stage</th><th></th></tr></thead><tbody>

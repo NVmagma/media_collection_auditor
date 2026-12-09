@@ -9,7 +9,7 @@ from flask import Blueprint, g, render_template, request, session
 
 from app import protected_titles
 from app.json_worker_cycle import stage_paths
-from app.upcoming import due_titles, folder_size, freed_total, scan_time
+from app.upcoming import due_titles, folder_size, freed_total, scan_time, staged_season_deletions
 
 LIMIT = 100
 SIZE_LIMIT = 20
@@ -37,8 +37,9 @@ def create_blueprint(*, is_admin, observations):
                 except (OSError, RuntimeError, ValueError, KeyError):
                     size = None
                 row['size'] = None if size is None else f'{size / 1e9:.1f} GB'
+            seasons = staged_season_deletions(state=state, settings=settings, at=at, zone=zone, protected=protected)
             freed, deleted = freed_total(history)
-            data = {'freed': f'{freed / 1e9:.1f} GB from {deleted} deletion(s)' if freed else None,
+            data = {'seasons': None if seasons is None else seasons[:LIMIT], 'freed': f'{freed / 1e9:.1f} GB from {deleted} deletion(s)' if freed else None,
                     'at': at.strftime('%Y-%m-%d %H:%M'), 'totals': totals,
                     'groups': {name: rows[:LIMIT] for name, rows in groups.items()},
                     'preview': run.get('execution_mode') != 'scheduled_live_moves',

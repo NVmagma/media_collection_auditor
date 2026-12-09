@@ -24,7 +24,8 @@ one leaves Leaving Soon and how to keep it. Nothing is sent in Dry Run or when n
 
 - It includes title names, so they are stored by Discord. It never carries alerts, paths or usernames.
 - Titles on the auditor's protection list are left out. Staged TV seasons are listed only while season deletion is on, since otherwise they stay.
-  A favorite does not keep a single season, and the message says so.
+  A favorite on the show in the main TV library blocks deletion of its seasons; one on the
+  Leaving Soon copy does not count, and the message says so.
 - One attempt per Friday. A failed or skipped Friday scan means no message that week.
 - **Send Family message test** posts the current list right away, marked as a test.
 

@@ -78,4 +78,4 @@ def test_staged_seasons_are_listed_only_while_season_deletion_is_on(monkeypatch)
     rows = message.leaving_seasons(state, {'HOLDING_DAYS': '7'}, {('TV', 'Kept')}, zone=zone)
     assert rows == [(date(2026, 12, 15), 'TV Seasons', 'Show, Season 1')]
     text = message.compose(rows, today=date(2026, 12, 11), favorites_keep=True)
-    assert 'Show, Season 1: Tue Dec 15' in text and 'does not keep a single season' in text
+    assert 'Show, Season 1: Tue Dec 15' in text and 'not the Leaving Soon copy' in text

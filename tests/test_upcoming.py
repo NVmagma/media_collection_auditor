@@ -61,3 +61,18 @@ def test_title_skipped_by_last_scan_is_listed_as_held():
                         settings={'ENABLE_MOVIES': 'true'}, at=NOW, protected=set())
     assert [row['title'] for row in groups['held']] == ['Stuck'] and not groups['holding']
     assert 'Jellyfin' in groups['held'][0]['note']
+
+
+def test_staged_seasons_show_when_deletion_is_on(monkeypatch):
+    from zoneinfo import ZoneInfo
+    from app import upcoming
+
+    state = {'tv_leaving_soon_seasons': {'TV/Show/1': {'staged_at': '2026-01-20T10:00:00+00:00'},
+                                         'TV/Later/2': {'staged_at': '2026-01-30T10:00:00+00:00'}}}
+    args = dict(state=state, settings={'HOLDING_DAYS': '7'}, at=NOW, zone=ZoneInfo('UTC'),
+                protected={('TV', 'Later')})
+    monkeypatch.setattr(upcoming, 'validate_season_deletion', lambda settings: False)
+    assert upcoming.staged_season_deletions(**args) is None
+    monkeypatch.setattr(upcoming, 'validate_season_deletion', lambda settings: True)
+    rows = upcoming.staged_season_deletions(**args)
+    assert [(r['title'], r['due'], r['protected']) for r in rows] == [('Show', True, False), ('Later', False, True)]
