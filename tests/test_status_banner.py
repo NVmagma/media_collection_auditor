@@ -27,6 +27,12 @@ def test_only_a_completed_scan_with_readable_tracking_is_healthy():
     assert build(state_error='unreadable')['level'] == 'blocked'
 
 
+def test_scan_state_matches_what_the_browser_compares():
+    assert build()['scan_state'] == 'idle'
+    assert build({**LIVE, 'running': True, 'execution_blocked': True})['scan_state'] == 'running'
+    assert build({**LIVE, 'execution_blocked': True})['scan_state'] == 'blocked'
+
+
 def test_deletion_settings_are_off_in_preview():
     settings = {'ALLOW_TV_SEASON_DELETE': 'true', 'ENABLE_TV_SEASON_RETENTION': 'true',
                 'TV_SEASON_DELETION_CONSENT': 'tv-season-holding-v1'}

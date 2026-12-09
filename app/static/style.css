@@ -349,7 +349,7 @@
 .scan-results-app .notice{padding:12px 16px;background:#16324a;border:1px solid #3c6f9c;border-left:5px solid #6fb6ff;border-radius:7px;color:#e9eef7}
 .scan-results-app .notice.warning{background:#3a2a14;border-color:#9c7433;border-left-color:#ffc65c}
 
-.status-banner{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:12px 16px;margin-bottom:0;border:1px solid #29384c;border-left:4px solid #6b7f96;border-radius:12px;background:#101b29;font-size:14px}
+.status-banner{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:12px 16px;margin-bottom:0;border:1px solid #29384c;border-left:4px solid #6b7f96;border-radius:3px;background:#101b29;font-size:14px}
 .status-banner span{color:#bacce1}.status-banner small{display:block;margin-top:4px;color:#8fa3ba}.status-banner a{color:#57d9ff}
 .status-healthy{border-left-color:#39d98a}.status-info{border-left-color:#57d9ff}.status-warning{border-left-color:#ffd27a}.status-blocked{border-left-color:#ff9ba6;background:#2a1a21}
 /* One line on desktop, so Overview still fits the first screen. */
