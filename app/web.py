@@ -1128,7 +1128,14 @@ def dashboard(initial_workspace="Overview"):
     if admin_authorized():  # Findings name container paths.
         from app.folder_access import unwritable_folders
         health_issues = unwritable_folders({**os.environ, **config}) + health_issues
-    page = render_template("dashboard.html", future_dated=future_dated, jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
+    from app.status_banner import status_banner
+    blocked_reason = None
+    if run.get('execution_blocked') and run.get('worker_mode') == 'json_serialized':
+        from app.json_worker_service import SERVICE
+        blocked_reason = SERVICE.blocked_reason()
+    banner = status_banner(run=run, settings={**os.environ, **config}, state_error=state_error,
+                           blocked_reason=blocked_reason, findings=len(health_issues), admin=admin_authorized())
+    page = render_template("dashboard.html", banner=banner, future_dated=future_dated, jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
                            preview=preview, season_holding=season_holding, season_check=season_check, dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
     timings.mark('render')
     app.logger.info('Dashboard timing: %s', timings.header())
