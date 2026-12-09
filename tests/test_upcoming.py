@@ -86,8 +86,9 @@ def test_leaving_soon_lists_holding_titles_soonest_first(monkeypatch, tmp_path):
     app.add_url_rule('/title', 'title_page', lambda: '')
     app.context_processor(lambda: {'viewer': {'admin': False}})
     app.register_blueprint(create_blueprint(is_admin=lambda: False,
-                                            observations=lambda: ({'ENABLE_MOVIES': 'true'}, NOW, state, {}, [])))
+                                            observations=lambda: ({'ENABLE_MOVIES': 'true'}, NOW, state, {'execution_mode': 'scheduled_live_moves', 'permanent_deletion_authorized': True}, [])))
     html = app.test_client().get('/leaving-soon').get_data(as_text=True)
+    assert 'whole titles <span class="state-on">on' in html and 'TV seasons <span class="state-off">off' in html
     assert html.index('Sooner') < html.index('Later') and 'Any day now' in html and 'protect-title' not in html
 
 

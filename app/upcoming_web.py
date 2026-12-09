@@ -11,6 +11,7 @@ from flask import Blueprint, g, render_template, request, session
 from app import protected_titles
 from app.leaving_soon_message import leaving_titles
 from app.json_worker_cycle import stage_paths
+from app.tv_season_deletion_policy import validate_season_deletion
 from app.upcoming import due_titles, folder_size, freed_total, scan_time, staged_season_deletions
 
 LIMIT = 100
@@ -78,12 +79,18 @@ def create_blueprint(*, is_admin, observations):
             total = len(rows)
             rows = rows[:LIMIT]
             preview = (run or {}).get('execution_mode') != 'scheduled_live_moves'
+            titles_on = (run or {}).get('permanent_deletion_authorized') is True
+            try:
+                seasons_on = bool(validate_season_deletion(settings))
+            except (ValueError, TypeError, RuntimeError):
+                seasons_on = False
         except protected_titles.ProtectionUnavailable:
-            error, total, preview = 'The protection list could not be read, so nothing is listed.', 0, True
+            error, total, preview, titles_on, seasons_on = 'The protection list could not be read, so nothing is listed.', 0, True, False, False
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
-            error, total, preview = 'Saved tracking or settings could not be read, so nothing is listed.', 0, True
+            error, total, preview, titles_on, seasons_on = 'Saved tracking or settings could not be read, so nothing is listed.', 0, True, False, False
         token = session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if is_admin() else None
-        return render_template('leaving_soon.html', rows=rows, total=total, preview=preview, error=error, csrf=token), \
+        return render_template('leaving_soon.html', rows=rows, total=total, preview=preview, titles_on=titles_on,
+                                                     seasons_on=seasons_on, error=error, csrf=token), \
             (503 if error else 200), {'Cache-Control': 'no-store'}
 
     @bp.post('/api/protect-title')
