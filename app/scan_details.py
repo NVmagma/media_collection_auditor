@@ -24,7 +24,7 @@ REASONS = {
     'protected': 'Protected by keep-forever; preserve the entire title.',
     'keep_tag': 'Selected with the Jellyfin keep tag.',
     'favorite': 'Selected by Jellyfin favorite protection.',
-    'disliked': 'Selected for Holding by the not-at-all tag.',
+    'disliked': 'Selected for Holding by the not-at-all tag or your removal list.',
     'waiting_expired': 'The Waiting period has elapsed.',
     'holding_expired': 'The Holding period has elapsed.',
     'waiting_period': 'Still inside the Waiting period.',

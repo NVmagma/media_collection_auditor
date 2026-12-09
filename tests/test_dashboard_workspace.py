@@ -117,5 +117,5 @@ def test_live_dashboard_discloses_independent_five_move_limits():
 def test_details_dialog_offers_keep_only_to_admins():
     admin = render_workspace(admin=True).get_data(as_text=True)
     viewer = render_workspace(admin=False).get_data(as_text=True)
-    assert 'id="inspector-keep-button"' in admin and 'data-media-library="Movies"' in admin
+    assert 'id="inspector-remove-button"' in admin and 'id="inspector-keep-button"' in admin and 'data-media-library="Movies"' in admin
     assert 'inspector-keep-button' not in viewer.replace('getElementById', '')
