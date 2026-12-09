@@ -14,7 +14,7 @@
     <div class="workspace-heading"><div><p class="workspace-eyebrow">COLLECTION WORKSPACE</p><h2 id="workspace-title">{{ 'Review' if initial_workspace == 'Review' else 'Overview' }}</h2><p id="workspace-description" class="muted">Review library coverage, tracking gaps and scheduler observations.</p></div></div>
     {% if state_error %}<section role="alert" class="notice warning"><strong>Tracking state unavailable:</strong> {{ state_error }}. Dashboard lifecycle ages and predictions may be inaccurate. Do not rely on this display for media removal decisions.</section>{% endif %}
     <div class="dashboard-status">
-    <section class="status-banner status-{{ banner.level }}" {% if banner.level == 'blocked' %}role="alert"{% endif %} aria-label="Scan status">
+    <section class="status-banner status-{{ banner.level }}" {% if banner.level == 'blocked' %}role="alert"{% endif %} aria-label="Scan status" data-scan-state="{{ banner.scan_state }}">
       <div><strong>{{ banner.headline }}</strong>{% if banner.detail %} <span>{{ banner.detail }}</span>{% endif %}
         <small>Deletion: whole titles {{ 'on' if banner.titles_deletion else 'off' }} · TV seasons {{ 'on' if banner.season_deletion else 'off' }}</small></div>
       {% if banner.link %}<a href="{{ banner.link.href }}">{{ banner.link.label }}</a>{% endif %}
