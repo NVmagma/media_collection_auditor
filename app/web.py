@@ -81,6 +81,12 @@ def login_background():
     path = Path(os.environ.get("WEB_LOGIN_IMAGE_FILE", "/app/logs/login-background.jpg"))
     if path.is_file():
         return send_file(path, mimetype="image/jpeg", max_age=3600)
+    # The bundled artwork: copied into static in the image, in unraid/assets in a source checkout.
+    root = Path(__file__).resolve().parent
+    for bundled in (root / "static/login-background.webp",
+                    root.parent / "unraid/assets/Media_Collection_Auditor_Badge.webp"):
+        if bundled.is_file():
+            return send_file(bundled, mimetype="image/webp", max_age=3600)
     return Response(status=404)
 
 @app.route("/login", methods=["GET", "POST"])

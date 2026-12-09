@@ -8,7 +8,7 @@ on:
       - docker/runtime.Dockerfile
       - .github/workflows/security-audit.yml
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, ui-overhaul]
   schedule:
     - cron: '17 10 * * 1'
   workflow_dispatch:

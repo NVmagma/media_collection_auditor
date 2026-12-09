@@ -1,7 +1,7 @@
 "use strict";
 const mediaViewButtons = document.querySelectorAll('[data-view]');
 function setMediaView(view) {
-  const selectedView = view === 'posters' ? 'posters' : 'table';
+  const selectedView = view === 'table' ? 'table' : 'posters';
   document.querySelectorAll('.lifecycle-panel .table-wrap').forEach(table =>
     table.classList.toggle('hidden-section', selectedView !== 'table'));
   document.querySelectorAll('.media-poster-list').forEach(list =>
@@ -14,8 +14,8 @@ function setMediaView(view) {
   try { localStorage.setItem('auditor-media-view', selectedView); } catch (_) {}
 }
 mediaViewButtons.forEach(button => button.addEventListener('click', () => setMediaView(button.dataset.view)));
-try { setMediaView(localStorage.getItem('auditor-media-view') || 'table'); }
-catch (_) { setMediaView('table'); }
+try { setMediaView(localStorage.getItem('auditor-media-view') || 'posters'); }
+catch (_) { setMediaView('posters'); }
 const tabs = document.querySelectorAll('[data-tab]');
 const panels = document.querySelectorAll('[data-panel]');
 const workspaces = document.querySelectorAll('[data-workspace]');
@@ -40,6 +40,7 @@ function openSection(name) {
   const workspace = isLibrary ? 'Library' : name;
   document.body.classList.toggle('viewing-overview', workspace === 'Overview');
   document.body.classList.toggle('viewing-review', workspace === 'Review');
+  document.body.classList.toggle('viewing-library', isLibrary);
   document.body.classList.toggle('viewing-history', workspace === 'History');
   closeInspector(false);
   document.getElementById('library-layout').classList.toggle('hidden-section', !isLibrary);
