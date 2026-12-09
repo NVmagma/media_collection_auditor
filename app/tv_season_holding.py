@@ -11,8 +11,8 @@ CHECK_REASONS = {
     'seasons_in_holding': 'Staged seasons are in Leaving Soon; nothing else to do yet.',
     'only_latest_season': 'No older season with video files to stage.',
     'no_season_choices': 'Nothing to stage or restore.',
-    'season_plan_blocked': 'Skipped: the season layout could not be decided safely.',
-    'season_preflight_error': 'Skipped: a safety check failed. Preview this show in Tracking Review.',
+    'season_plan_blocked': 'Skipped: the season layout could not be decided safely. Open the show in Tracking Review to see why.',
+    'season_preflight_error': 'Skipped: a safety check failed. Check the show folder is readable, Sonarr has it monitored and its path matches, then preview it in Tracking Review.',
 }
 
 
