@@ -447,3 +447,10 @@ body.app-shell{padding-top:56px}
 .app-shell.logs-app main .notice,.app-shell.settings-app .alert{border-radius:3px}
 .app-shell .app-content main a{color:#35c5f4}
 @media(max-width:850px){.app-shell.settings-app .settings-main{padding:10px}.app-shell.settings-app .setting-row{grid-template-columns:minmax(0,1fr);gap:6px}.app-shell.logs-app main{margin:10px}}
+
+/* Wrap log columns instead of clipping the detail; keep the whole Settings menu on screen. */
+.app-shell.logs-app main td{white-space:normal;vertical-align:top}
+.app-shell.logs-app main td:first-child{white-space:nowrap}
+.app-shell.logs-app main td:last-child{min-width:220px}
+.app-shell .side-nav a{min-height:36px;padding-top:7px;padding-bottom:7px}
+.app-shell .nav-sub a,.app-shell .sidebar-categories button{min-height:28px;padding-top:4px;padding-bottom:4px}
