@@ -2,12 +2,14 @@
 import hmac
 import secrets
 import time
+from datetime import datetime
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, g, render_template, request, session
 
 from app import protected_titles
+from app.leaving_soon_message import leaving_titles
 from app.json_worker_cycle import stage_paths
 from app.upcoming import due_titles, folder_size, freed_total, scan_time, staged_season_deletions
 
@@ -52,6 +54,37 @@ def create_blueprint(*, is_admin, observations):
         token = session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if is_admin() else None
         return render_template('upcoming.html', data=data, error=error, csrf=token), (503 if error else 200), \
             {'Cache-Control': 'no-store'}
+
+    @bp.get('/leaving-soon')
+    def leaving_soon():
+        rows, error = [], None
+        try:
+            protected = protected_titles.protected_pairs()
+            settings, now, state, run, history = observations()
+            zone = ZoneInfo(settings.get('DAILY_RUN_TIMEZONE') or settings.get('TZ') or 'UTC')
+            today = datetime.now(zone).date()
+            for leaves, library, title in leaving_titles(state, settings, protected):
+                rows.append({'date': leaves, 'kind': 'Title', 'library': library, 'title': title, 'label': title})
+            seasons = staged_season_deletions(state=state, settings=settings, at=datetime.now(zone).replace(tzinfo=None),
+                                              zone=zone, protected=protected)
+            for row in seasons or ():
+                if not row['protected']:
+                    rows.append({'date': row['eligible'].date(), 'kind': 'Season', 'library': row['library'],
+                                 'title': row['title'], 'label': f"{row['title']}, Season {row['season']}"})
+            rows.sort(key=lambda row: (row['date'], row['label']))
+            for row in rows:
+                days = (row['date'] - today).days
+                row['when'] = 'Any day now' if days <= 0 else f"{row['date']:%a %b} {row['date'].day} ({days} day{'s' if days != 1 else ''})"
+            total = len(rows)
+            rows = rows[:LIMIT]
+            preview = (run or {}).get('execution_mode') != 'scheduled_live_moves'
+        except protected_titles.ProtectionUnavailable:
+            error, total, preview = 'The protection list could not be read, so nothing is listed.', 0, True
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+            error, total, preview = 'Saved tracking or settings could not be read, so nothing is listed.', 0, True
+        token = session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if is_admin() else None
+        return render_template('leaving_soon.html', rows=rows, total=total, preview=preview, error=error, csrf=token), \
+            (503 if error else 200), {'Cache-Control': 'no-store'}
 
     @bp.post('/api/protect-title')
     def protect():

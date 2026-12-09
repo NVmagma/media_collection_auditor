@@ -76,3 +76,16 @@ def test_staged_seasons_show_when_deletion_is_on(monkeypatch):
     monkeypatch.setattr(upcoming, 'validate_season_deletion', lambda settings: True)
     rows = upcoming.staged_season_deletions(**args)
     assert [(r['title'], r['due'], r['protected']) for r in rows] == [('Show', True, False), ('Later', False, True)]
+
+
+def test_leaving_soon_lists_holding_titles_soonest_first(monkeypatch, tmp_path):
+    monkeypatch.setattr(protected_titles, 'PROTECTED_FILE', tmp_path / 'protected.json')
+    state = {'queued': {key('Later'): datetime.now().isoformat(), key('Sooner'): (datetime.now() - timedelta(days=60)).isoformat()}}
+    app = Flask(__name__, template_folder='../app/templates')
+    app.secret_key = 'synthetic'
+    app.add_url_rule('/title', 'title_page', lambda: '')
+    app.context_processor(lambda: {'viewer': {'admin': False}})
+    app.register_blueprint(create_blueprint(is_admin=lambda: False,
+                                            observations=lambda: ({'ENABLE_MOVIES': 'true'}, NOW, state, {}, [])))
+    html = app.test_client().get('/leaving-soon').get_data(as_text=True)
+    assert html.index('Sooner') < html.index('Later') and 'Any day now' in html and 'protect-title' not in html
