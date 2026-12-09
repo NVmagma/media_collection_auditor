@@ -53,7 +53,7 @@ def test_overview_findings_estimates_and_unavailable_lists_are_explicit():
     page = render_workspace(run_updates={'last_result': 'failed', 'scheduler_state': 'blocked'}).get_data(as_text=True)
     assert '1 folder has no saved stage date' in page
     assert '1 record has no matching stage folder' in page
-    assert 'Latest scheduler observation needs review' in page
+    assert 'The last scan did not complete' in page and 'href="/#History"' in page
     assert 'Estimated calendar dates, not deletion dates' in page
     assert 'Proposals are not completed media actions' in page
     unavailable = render_workspace(tracking_available=False).get_data(as_text=True)
@@ -67,7 +67,7 @@ def test_latest_attempt_does_not_replace_unreported_counts_with_zero():
     assert 'No result recorded' in page
     metrics = page.split('<dl class="overview-attempt-metrics">', 1)[1].split('</dl>', 1)[0]
     assert metrics.count('<dd>—</dd>') == 2
-    assert 'Scheduler observations are unavailable in this process' in page
+    assert 'Scan status is unavailable' in page
 
 
 def test_review_is_a_separate_authenticated_page_not_embedded_in_overview():

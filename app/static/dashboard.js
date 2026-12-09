@@ -1,7 +1,7 @@
 "use strict";
 const mediaViewButtons = document.querySelectorAll('[data-view]');
 function setMediaView(view) {
-  const selectedView = view === 'posters' ? 'posters' : 'table';
+  const selectedView = view === 'table' ? 'table' : 'posters';
   document.querySelectorAll('.lifecycle-panel .table-wrap').forEach(table =>
     table.classList.toggle('hidden-section', selectedView !== 'table'));
   document.querySelectorAll('.media-poster-list').forEach(list =>
@@ -14,8 +14,8 @@ function setMediaView(view) {
   try { localStorage.setItem('auditor-media-view', selectedView); } catch (_) {}
 }
 mediaViewButtons.forEach(button => button.addEventListener('click', () => setMediaView(button.dataset.view)));
-try { setMediaView(localStorage.getItem('auditor-media-view') || 'table'); }
-catch (_) { setMediaView('table'); }
+try { setMediaView(localStorage.getItem('auditor-media-view') || 'posters'); }
+catch (_) { setMediaView('posters'); }
 const tabs = document.querySelectorAll('[data-tab]');
 const panels = document.querySelectorAll('[data-panel]');
 const workspaces = document.querySelectorAll('[data-workspace]');
@@ -40,6 +40,7 @@ function openSection(name) {
   const workspace = isLibrary ? 'Library' : name;
   document.body.classList.toggle('viewing-overview', workspace === 'Overview');
   document.body.classList.toggle('viewing-review', workspace === 'Review');
+  document.body.classList.toggle('viewing-library', isLibrary);
   document.body.classList.toggle('viewing-history', workspace === 'History');
   closeInspector(false);
   document.getElementById('library-layout').classList.toggle('hidden-section', !isLibrary);
@@ -190,6 +191,18 @@ function scanProgressText(progress) {
   return text+'. Progress is observational; completed actions appear in results.';
 }
 
+// The server words the banner; fetch it again whenever the scan state it shows is out of date.
+async function refreshStatusBanner(state) {
+  const banner = document.querySelector('.status-banner');
+  const now = state.running ? 'running' : state.queued ? 'queued' : state.blocked === true ? 'blocked' : 'idle';
+  if (!banner || banner.dataset.scanState === now) return;
+  const response = await fetch(location.pathname + location.search, {credentials:'same-origin', cache:'no-store',
+    signal:AbortSignal.timeout(15000)});
+  if (!response.ok) return;
+  const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('.status-banner');
+  if (next) banner.replaceWith(next);
+}
+
 async function refreshRunButton() {
   if (!button || runButtonLabel === 'Daily schedule only' || runStatusPending || runRequestPending) return;
   runStatusPending = true;
@@ -209,6 +222,7 @@ async function refreshRunButton() {
       state.running ? scanProgressText(state.progress) : 'A scan is queued.';
     else if (button.dataset.wasBusy === 'true') document.getElementById('run-result').textContent = runDefaultHint;
     button.dataset.wasBusy = String(state.running || state.queued || blocked);
+    refreshStatusBanner(state).catch(() => {});  // Tried again at the next status check.
   } catch (error) {
     // Leave the button's current state alone if the status check fails.
     if (button.dataset.wasBusy === 'true') document.getElementById('run-result').textContent =

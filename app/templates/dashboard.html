@@ -14,6 +14,11 @@
     <div class="workspace-heading"><div><p class="workspace-eyebrow">COLLECTION WORKSPACE</p><h2 id="workspace-title">{{ 'Review' if initial_workspace == 'Review' else 'Overview' }}</h2><p id="workspace-description" class="muted">Review library coverage, tracking gaps and scheduler observations.</p></div></div>
     {% if state_error %}<section role="alert" class="notice warning"><strong>Tracking state unavailable:</strong> {{ state_error }}. Dashboard lifecycle ages and predictions may be inaccurate. Do not rely on this display for media removal decisions.</section>{% endif %}
     <div class="dashboard-status">
+    <section class="status-banner status-{{ banner.level }}" {% if banner.level == 'blocked' %}role="alert"{% endif %} aria-label="Scan status" data-scan-state="{{ banner.scan_state }}">
+      <div><strong>{{ banner.headline }}</strong>{% if banner.detail %} <span>{{ banner.detail }}</span>{% endif %}
+        <small>Deletion: whole titles {{ 'on' if banner.titles_deletion else 'off' }} · TV seasons {{ 'on' if banner.season_deletion else 'off' }}</small></div>
+      {% if banner.link %}<a href="{{ banner.link.href }}">{{ banner.link.label }}</a>{% endif %}
+    </section>
     <section class="hero">
       <div class="scheduler-label">Daily schedule and manual scans</div>
       <strong>{{ "Live · up to five actions per library per scan · 15-minute cooldown" if run.get("execution_mode")=="scheduled_live_moves" else "Preview · media changes disabled" }} · {{ 'Removal deletion enabled: one title per library' if run.get('permanent_deletion_authorized') else 'permanent deletion disabled' }}</strong>
@@ -29,6 +34,10 @@
       <div class="library-picker" role="group" aria-label="Media library">
         {% for library, label in dashboard_libraries %}<button type="button" data-tab="{{ label }}" data-library-name="{{ library }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
         {% endfor %}      </div>
+      <div class="library-search-tools">
+        <label>Search titles<input id="library-search" type="search" placeholder="Search this library…" autocomplete="off"></label>
+        <label>Sort titles<select id="library-sort"><option value="asc">Title A–Z</option><option value="desc">Title Z–A</option></select></label>
+      </div>
       <div class="dashboard-view-switch" role="group" aria-label="Media display style">
         <span class="muted">Display</span>
         <button type="button" class="view-switch-button selected" data-view="table" aria-pressed="true">Table</button>
@@ -52,8 +61,6 @@
 
       <a class="overview-review-link" href="{{ url_for('dashboard_review') }}#clock-coverage">Review coverage</a>
       {% if health_issues %}<a class="overview-review-link" href="{{ url_for('dashboard_review') }}#health-findings">Review findings ({{ health_issues|length }})</a>{% endif %}
-      {% if run.get('scheduler_state') == 'blocked' or run.get('last_result') == 'failed' %}<p class="overview-partial">Latest scheduler observation needs review. <button type="button" data-open-workspace="History">History</button></p>{% endif %}
-      {% if run.get('status') == 'unavailable' %}<p class="muted">Scheduler observations are unavailable in this process.</p>{% endif %}
     </section>
     <section class="panel overview-context" aria-labelledby="overview-context-title">
       <div class="panel-heading"><h2 id="overview-context-title">Latest attempt</h2><span class="muted">{% if run.running %}In progress{% elif run.last_result %}{{ run.last_result|capitalize }}{% else %}No result recorded{% endif %}</span></div>
@@ -178,10 +185,6 @@
     <div class="library-layout hidden-section" id="library-layout">
     <div class="library-browser">
       {% if hidden_metadata_folders %}<p class="muted">{{ hidden_metadata_folders }} verified metadata-only folders hidden from Library. Review them under Cleanup Review after a scan; no files were removed.</p>{% endif %}
-      <div class="library-search-tools">
-        <label>Search titles<input id="library-search" type="search" placeholder="Search this library…" autocomplete="off"></label>
-        <label>Sort titles<select id="library-sort"><option value="asc">Title A–Z</option><option value="desc">Title Z–A</option></select></label>
-      </div>
       <p id="library-results" class="muted" role="status" aria-live="polite"></p>
     {% for library, label in dashboard_libraries %}
     <section class="panel dashboard-section hidden-section" data-panel="{{ label }}">
