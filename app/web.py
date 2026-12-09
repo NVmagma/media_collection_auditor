@@ -6,6 +6,7 @@ import requests
 import posixpath
 import re
 import time
+import secrets
 import threading
 import io
 from concurrent.futures import ThreadPoolExecutor
@@ -1002,8 +1003,9 @@ def title_page():
         rows = decision_history(history, library, title)
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         error = 'Saved tracking could not be read, so nothing is shown.'
+    csrf = session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if admin_authorized() else None
     return render_template('title.html', library=library, title=title, item=item, decisions=rows,
-                           error=error), (503 if error else 200), {'Cache-Control': 'no-store'}
+                           error=error, csrf=csrf), (503 if error else 200), {'Cache-Control': 'no-store'}
 
 
 def explain_untracked(issues, history):

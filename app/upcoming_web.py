@@ -100,7 +100,7 @@ def create_blueprint(*, is_admin, observations):
         try:
             user = getattr(g, 'user', None) or {}
             protected_titles.add(body.get('library'), body.get('title'), by=user.get('name') or 'administrator',
-                                 note='Protected from the Next scan page')
+                                 note='Protected from the dashboard')
         except protected_titles.ProtectionRefused:
             return {'ok': False, 'message': 'Could not protect the title; nothing was changed.'}, 409
         return {'ok': True, 'message': 'Protected.'}
