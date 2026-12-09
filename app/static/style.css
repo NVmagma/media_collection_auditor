@@ -394,7 +394,7 @@ body.app-shell{padding-top:56px}
 .dashboard-app .lifecycle-tab.selected{background:transparent;border-bottom-color:#35c5f4;color:#35c5f4}
 .dashboard-app .media-poster-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;align-items:start}
 .dashboard-app .media-poster-list.hidden-section{display:none}
-.dashboard-app .media-poster-row{flex-direction:column;gap:0;padding:0;background:#2a2a2a;border:0;border-radius:3px;min-width:0;content-visibility:auto;contain-intrinsic-size:auto 340px}
+.dashboard-app .media-poster-row{flex-direction:column;gap:0;padding:0;background:#2a2a2a;border:0;border-radius:3px;min-width:0}
 .dashboard-app .media-poster-row.library-filtered-out{display:none}
 .dashboard-app .media-poster-placeholder{flex:none;width:100%;height:auto;aspect-ratio:2/3;border:0;border-bottom:5px solid #35c5f4;border-radius:0}
 .dashboard-app [data-stage-panel$=":Holding"] .media-poster-placeholder{border-bottom-color:#ffa500}
