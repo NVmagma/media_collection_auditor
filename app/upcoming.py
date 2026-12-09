@@ -1,11 +1,13 @@
 """What the next scheduled scan could do, from saved dates. An estimate that authorizes nothing."""
 import os
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from app.bottleneck_report import STAGE_SECTIONS, TIME_REASONS, _age_days, _thresholds, blockers
 from app.media_libraries import configured_media_libraries, split_media_key
 from app.title_lookup import PRECEDENCE
+from app.tv_season_deletion_policy import validate_season_deletion
+from app.tv_season_policy import ARCHIVE
 
 ACTIONS = {'Removal': 'delete', 'Holding': 'removal', 'Waiting': 'holding'}
 
@@ -43,6 +45,31 @@ def due_titles(*, state, history, settings, at, protected):
     for rows in groups.values():
         rows.sort(key=lambda row: (-row['age_days'], row['library'], row['title']))
     return groups
+
+
+def staged_season_deletions(*, state, settings, at, zone, protected):
+    """Staged seasons and when each becomes eligible. None while season deletion is off."""
+    try:
+        if not validate_season_deletion(settings):
+            return None
+        days = int(settings.get('HOLDING_DAYS', '7'))
+    except (ValueError, TypeError, RuntimeError):
+        return None
+    rows = []
+    archive = state.get(ARCHIVE, {})
+    for key, record in (archive.items() if isinstance(archive, dict) else ()):
+        try:
+            library, title, season = key.split('/')
+            staged = datetime.fromisoformat(record['staged_at'])
+            if staged.tzinfo is None:
+                continue
+            eligible = (staged + timedelta(days=days)).astimezone(zone).replace(tzinfo=None)
+            rows.append({'library': library, 'title': title, 'season': int(season), 'eligible': eligible,
+                         'due': eligible <= at, 'protected': (library, title) in protected,
+                         'when': eligible.strftime('%Y-%m-%d %H:%M')})
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            continue
+    return sorted(rows, key=lambda row: (row['eligible'], row['title'], row['season']))
 
 
 def freed_total(history):

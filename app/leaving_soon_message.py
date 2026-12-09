@@ -77,7 +77,7 @@ def compose(rows, *, today, favorites_keep):
     footer = ('\nWant to keep one? Tap the heart (favorite) on it in Jellyfin.' if favorites_keep
               else '\nWant to keep one? Let your server admin know.')
     if any(row[1] == SEASONS for row in rows):
-        footer += '\nA favorite does not keep a single season; ask your server admin for those.'
+        footer += '\nTo keep a TV season, heart the show in TV Shows (not the Leaving Soon copy).'
     lines, library_shown, shown = ['**Leaving Soon on Jellyfin**'], None, 0
     for leaves, library, title in sorted(rows, key=lambda row: (row[1], row[0], row[2])):
         when = 'any day now' if leaves <= today else f'{leaves:%a %b} {leaves.day}'
