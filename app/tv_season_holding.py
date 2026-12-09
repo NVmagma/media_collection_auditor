@@ -22,7 +22,7 @@ def last_season_check(history, *, display_zone=None):
         if not isinstance(record, dict) or record.get('dry_run') is not False or record.get('result') != 'completed':
             continue
         entries = record.get('skipped_season_actions')
-        rows = [{'title': entry['title'], 'detail': CHECK_REASONS[entry['reason']]}
+        rows = [{'title': entry['title'], 'detail': CHECK_REASONS[entry['reason']], 'reason': entry['reason']}
                 for entry in (entries if isinstance(entries, list) else ())
                 if isinstance(entry, dict) and isinstance(entry.get('title'), str)
                 and entry.get('reason') in CHECK_REASONS]
@@ -32,6 +32,27 @@ def last_season_check(history, *, display_zone=None):
         return {'rows': sorted(rows, key=lambda row: row['title'].casefold()),
                 'checked': observation_datetime(stamp, display_zone) if stamp else None}
     return None
+
+
+STATUS = {'keep_all_tag': 'Kept', 'only_latest_season': 'Kept', 'seasons_in_holding': 'Staged',
+          'no_season_choices': 'Nothing to do', 'season_plan_blocked': 'Skipped', 'season_preflight_error': 'Skipped'}
+
+
+def show_season_status(season_rows, season_check):
+    """One row per show: Staged, Kept (why), Nothing to do or Skipped (why). Staged shows win."""
+    shows = {}
+    for row in season_check['rows'] if season_check else ():
+        shows[row['title']] = {'title': row['title'], 'status': STATUS.get(row['reason'], 'Skipped'), 'detail': row['detail']}
+    staged = {}
+    for row in season_rows:
+        staged.setdefault(row['title'], []).append(row)
+    for title, seasons in staged.items():
+        ends = [season['grace_ends_display'] for season in seasons if season.get('grace_ends_display')]
+        numbers = ', '.join(str(season['season']) for season in sorted(seasons, key=lambda season: season['season']))
+        shows[title] = {'title': title, 'status': 'Staged',
+                        'detail': ('Season ' if len(seasons) == 1 else 'Seasons ') + numbers + ' in Leaving Soon'
+                                  + (f'; grace period ends {ends[0]}' if ends else '') + '.'}
+    return sorted(shows.values(), key=lambda row: (row['status'] != 'Staged', row['title'].casefold()))
 
 
 def holding_seasons(state, *, holding_days, display_zone=None, now=None):

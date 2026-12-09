@@ -23,3 +23,15 @@ def test_invalid_special_and_future_records_do_not_get_deadlines():
     state = {ARCHIVE: {'TV/Example/0': {'name': 'Season 0', 'staged_at': '2026-11-01T00:00:00+00:00'},
                        'TV/Example/2': {'name': 'Season 2', 'staged_at': '2026-12-01T00:00:00+00:00'}}}
     assert holding_seasons(state, holding_days=7, now=now) == {'rows': [], 'incomplete': True}
+
+
+def test_show_season_status_merges_staged_and_last_check():
+    from app.tv_season_holding import show_season_status
+    check = {'rows': [{'title': 'B Show', 'detail': 'kept', 'reason': 'keep_all_tag'},
+                      {'title': 'A Show', 'detail': 'blocked', 'reason': 'season_preflight_error'},
+                      {'title': 'C Show', 'detail': 'x', 'reason': 'seasons_in_holding'}]}
+    staged = [{'title': 'C Show', 'season': 2, 'grace_ends_display': '2026-12-20'},
+              {'title': 'C Show', 'season': 1, 'grace_ends_display': '2026-12-19'}]
+    rows = show_season_status(staged, check)
+    assert [(row['title'], row['status']) for row in rows] == [('C Show', 'Staged'), ('A Show', 'Skipped'), ('B Show', 'Kept')]
+    assert 'Seasons 1, 2' in rows[0]['detail'] and show_season_status([], None) == []
