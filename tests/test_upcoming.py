@@ -89,3 +89,19 @@ def test_leaving_soon_lists_holding_titles_soonest_first(monkeypatch, tmp_path):
                                             observations=lambda: ({'ENABLE_MOVIES': 'true'}, NOW, state, {}, [])))
     html = app.test_client().get('/leaving-soon').get_data(as_text=True)
     assert html.index('Sooner') < html.index('Later') and 'Any day now' in html and 'protect-title' not in html
+
+
+def test_title_page_offers_keep_only_to_admins_for_unprotected_non_keep_titles():
+    app = Flask(__name__, template_folder='../app/templates')
+    app.add_url_rule('/title', 'title_page', lambda: '')
+    app.context_processor(lambda: {'viewer': {'admin': False}})
+    item = {'stage': 'Holding', 'tracked_in': {}, 'next_step': {'to': None}, 'protected_locally': False}
+    def page(csrf, **changes):
+        with app.test_request_context():
+            from flask import render_template
+            return render_template('title.html', library='Movies', title='A', item={**item, **changes}, decisions=[],
+                                   error=None, csrf=csrf)
+    assert 'Keep this title' in page('t')
+    assert 'Keep this title' not in page(None)
+    assert 'Keep this title' not in page('t', protected_locally=True)
+    assert 'Keep this title' not in page('t', stage='Keep')
