@@ -55,6 +55,29 @@ REASONS = {
     'policy_review': 'The lifecycle decision requires review.',
 }
 
+NEXT_STEPS = {
+    'jellyfin_unavailable': 'Check that Jellyfin is running and the API key is valid, then scan again.',
+    'jellyfin_collection_incomplete': 'Check Jellyfin is healthy and finished its library scan, then scan again.',
+    'arr_catalog_unavailable': 'Check that Radarr/Sonarr is reachable and the API key is valid, then scan again.',
+    'arr_record_missing': 'Add the title to Radarr/Sonarr (or fix its path) so the auditor can track it, then scan again.',
+    'arr_path_conflict': 'Make the Radarr/Sonarr path match the folder under Tracking Review, then scan again.',
+    'arr_record_ambiguous': 'Remove the duplicate Radarr/Sonarr entry, then scan again.',
+    'content_unavailable': 'Check the folder exists and the auditor can read it (permissions, mount), then scan again.',
+    'removal_content_changed': 'Something new was added to the folder. Keep it, or leave it and the clock will restart.',
+    'deletion_protection_unavailable': 'Check Jellyfin is reachable; deletion retries on the next live scan.',
+    'deletion_arr_changed': 'Review the title in Radarr/Sonarr; the next scan rechecks it.',
+    'deletion_protected': 'Remove the favorite or keep tag in Jellyfin if you want it to leave.',
+    'deletion_not_authorized': 'Turn on deletion in Safety settings if you want titles removed.',
+    'unresolved_operation': 'Resolve it under Operation Review, then scan again.',
+    'discovery_checkpoint_required': 'No action. The next scan records the checkpoint and plans again.',
+    'missing_or_conflicting_clock': 'Review it under Tracking Review.',
+    'future_content_timestamp': 'Fix the file dates in the show folder, then scan again.',
+    'future_observation': 'No action; check the server clock if this persists.',
+    'staged_tv_seasons': 'No action. Wait for the staged seasons to finish, or keep the show.',
+    'action_cap': 'No action. It will be handled on a later scan.',
+    'policy_review': 'Open the title page to see what the scan recorded.',
+}
+
 _EXPLANATIONS = {
     'Protected by keep-forever tag; all TV seasons preserved.': 'protected',
     'Tagged keep in Jellyfin.': 'keep_tag',
@@ -96,7 +119,8 @@ def project_details(value, *, titles=True):
             if any(ord(char)<32 or ord(char)==127 for char in title):return None
         except ValueError:return None
         row={key:item[key] for key in ('library','stage','destination','reason_code','outcome')}
-        row.update(reason=REASONS[row['reason_code']],outcome_label=OUTCOMES[row['outcome']])
+        row.update(reason=REASONS[row['reason_code']],outcome_label=OUTCOMES[row['outcome']],
+                   next_step=NEXT_STEPS.get(row['reason_code'],'') if row['outcome'] in ('skipped','uncertain','not_attempted') else '')
         if titles:row['title']=title
         rows.append(row)
     if value['total_records']<len(rows):return None

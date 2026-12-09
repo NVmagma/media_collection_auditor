@@ -13,7 +13,7 @@
 {% if result.partial %}<p class="notice warning" role="status">Partial historical results: only the retained selection is available for this attempt. Missing decisions and outcomes are unknown.</p>{% endif %}
 <p role="status">{{ result.matched }} matching decisions · {{ result.total }} retained · Page {{ result.page }} of {{ result.pages }}</p>
 {% if result['items'] %}<div class="table-wrap"><table><thead><tr><th>Title</th><th>Library / stage</th><th>Outcome</th><th>Reason</th></tr></thead><tbody>
-{% for detail in result['items'] %}<tr><td>{{ detail.title }}</td><td>{{ detail.library }} · {{ detail.stage }}{% if detail.destination %} → {{ detail.destination }}{% endif %}</td><td>{{ detail.outcome_label }}</td><td>{{ detail.reason }}</td></tr>{% endfor %}
+{% for detail in result['items'] %}<tr><td>{{ detail.title }}</td><td>{{ detail.library }} · {{ detail.stage }}{% if detail.destination %} → {{ detail.destination }}{% endif %}</td><td>{{ detail.outcome_label }}</td><td>{{ detail.reason }}{% if detail.next_step %}<br><span class="muted">Next step: {{ detail.next_step }}</span>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="empty">No recorded decisions match these filters.</p>{% endif %}
 <nav aria-label="Result pages">{% if result.page > 1 %}<a href="{{ page_url(result.page-1) }}">Previous</a>{% endif %} {% if result.page < result.pages %}<a href="{{ page_url(result.page+1) }}">Next</a>{% endif %}</nav>
 <p class="muted">Recent 100 attempts. These observations do not establish current inventory freshness.</p>
