@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Leaving Soon · Media Collection Auditor</title><link rel="icon" type="image/png" href="/static/favicon.png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><link rel="stylesheet" href="/static/style.css"></head>
+<body class="app-shell settings-app upcoming-app">{% set sidebar_page='leaving' %}{% include '_sidebar.html' %}<div class="app-content"><main class="settings-main" id="main-content">
+<h1>Leaving Soon</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% else %}
+<p>Everything in Holding or staged for removal, soonest first. This is the same list the weekly family message uses. Dates are estimates; the scan rechecks every safety gate first.</p>
+<p class="muted">{% if preview %}Preview mode: nothing will be moved or deleted.{% else %}Live mode.{% endif %} Protecting a title keeps it off this list and the next live scan treats it as Keep.</p>
+<section class="settings-section"><h2>Leaving ({{ total }})</h2>
+{% if rows %}<table><thead><tr><th>When</th><th>Title</th><th>Library</th><th></th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{{ row.when }}</td><td><a href="{{ url_for('title_page', library=row.library, title=row.title) }}">{{ row.label }}</a></td><td>{{ row.library }}</td>
+<td>{% if csrf %}<button type="button" class="protect-title" data-library="{{ row.library }}" data-title="{{ row.title }}">Protect</button>{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% if total > rows|length %}<p class="muted">Showing the first {{ rows|length }}.</p>{% endif %}
+{% else %}<p class="muted">Nothing is leaving right now.</p>{% endif %}</section>
+{% endif %}<p><a href="/">Return to dashboard</a></p></main></div>
+{% if csrf %}<script>
+document.addEventListener('click', async function (event) {
+  var b = event.target.closest('.protect-title'); if (!b) return;
+  if (!confirm('Protect "' + b.dataset.title + '"? It will never be deleted, and the next live scan treats it as Keep. You can remove protection under Action requests.')) return;
+  b.disabled = true;
+  try {
+    var r = await fetch('/api/protect-title', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({csrf: {{ csrf|tojson }}, library: b.dataset.library, title: b.dataset.title})});
+    var d = await r.json();
+    if (d.ok) location.reload(); else { alert(d.message); b.disabled = false; }
+  } catch (e) { alert('The request could not be sent.'); b.disabled = false; }
+});
+</script>{% endif %}</body></html>
