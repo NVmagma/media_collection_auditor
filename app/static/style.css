@@ -408,3 +408,24 @@ body.app-shell{padding-top:56px}
 .dashboard-app .media-poster-info label{align-items:stretch;margin-top:6px;font-size:11px}
 .dashboard-app .media-poster-info select{width:100%;padding:5px;font-size:12px;border-radius:3px}
 @media(max-width:600px){.dashboard-app .library-toolbar{position:static;padding:10px}.dashboard-app .library-toolbar .library-search-tools{width:100%}.dashboard-app.viewing-library .library-layout{padding:0 10px 10px}.dashboard-app .media-poster-list{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}}
+
+/* Pages: full width, a scan strip on Overview, and flat tables everywhere. */
+.app-shell.dashboard-app main,.app-shell.dashboard-app.viewing-overview main{width:auto;max-width:none;margin:14px 18px}
+.app-shell.dashboard-app.viewing-library main{margin:0}
+.app-shell.dashboard-app.viewing-overview .dashboard-status{grid-template-columns:minmax(0,1fr);gap:10px}
+.app-shell.dashboard-app.viewing-overview .hero{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;background:#262626;border-color:#383838;padding:8px 14px}
+.app-shell.dashboard-app.viewing-overview .hero .scheduler-label{margin:0}
+.app-shell.dashboard-app.viewing-overview .hero>strong{flex:1;min-width:220px;font-size:12px;font-weight:400}
+.app-shell.dashboard-app.viewing-overview .hero .run-controls{margin:0;flex-basis:100%}
+.app-shell.dashboard-app.viewing-overview .run-cards article{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px}
+.app-shell.dashboard-app.viewing-overview .run-cards strong{margin:0}
+.app-shell table th{font-weight:600;color:#ddd;border-bottom:1px solid #444}
+.app-shell table td{border-bottom:1px solid #383838}
+.app-shell tbody tr:hover{background:#333}
+.app-shell.upcoming-app .settings-main{max-width:none;padding:0 18px 24px}
+.app-shell.upcoming-app h1{font-size:20px}
+.app-shell.upcoming-app .settings-section{background:#2a2a2a;border:0;border-radius:3px;padding:12px 16px;margin:0 0 14px}
+.app-shell.upcoming-app .settings-section h2{font-size:15px;margin:0 0 8px}
+.app-shell.upcoming-app table{width:100%}
+.app-shell.upcoming-app td:last-child{min-width:0;width:1%}
+@media(max-width:800px){.app-shell.dashboard-app main,.app-shell.dashboard-app.viewing-overview main{margin:10px}.app-shell.dashboard-app.viewing-library main{margin:0}.app-shell.dashboard-app.viewing-overview .run-cards{grid-template-columns:1fr}}
