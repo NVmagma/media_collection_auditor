@@ -19,7 +19,10 @@ def status_banner(*, run, settings, state_error, blocked_reason, findings, admin
             seasons = live and validate_season_deletion(settings)
         except (ValueError, TypeError, RuntimeError):
             seasons = False
-        return {'level': level, 'headline': headline, 'detail': detail, 'link': link,
+        # Matches the order the browser reads /api/run-status in, so it can tell when to redraw.
+        state = next((name for name, key in (('running', 'running'), ('queued', 'queued'),
+                      ('blocked', 'execution_blocked')) if run.get(key)), 'idle')
+        return {'scan_state': state, 'level': level, 'headline': headline, 'detail': detail, 'link': link,
                 'titles_deletion': run.get('permanent_deletion_authorized') is True, 'season_deletion': seasons}
 
     if run.get('execution_blocked'):

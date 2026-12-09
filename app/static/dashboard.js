@@ -191,6 +191,18 @@ function scanProgressText(progress) {
   return text+'. Progress is observational; completed actions appear in results.';
 }
 
+// The server words the banner; fetch it again whenever the scan state it shows is out of date.
+async function refreshStatusBanner(state) {
+  const banner = document.querySelector('.status-banner');
+  const now = state.running ? 'running' : state.queued ? 'queued' : state.blocked === true ? 'blocked' : 'idle';
+  if (!banner || banner.dataset.scanState === now) return;
+  const response = await fetch(location.pathname + location.search, {credentials:'same-origin', cache:'no-store',
+    signal:AbortSignal.timeout(15000)});
+  if (!response.ok) return;
+  const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('.status-banner');
+  if (next) banner.replaceWith(next);
+}
+
 async function refreshRunButton() {
   if (!button || runButtonLabel === 'Daily schedule only' || runStatusPending || runRequestPending) return;
   runStatusPending = true;
@@ -210,6 +222,7 @@ async function refreshRunButton() {
       state.running ? scanProgressText(state.progress) : 'A scan is queued.';
     else if (button.dataset.wasBusy === 'true') document.getElementById('run-result').textContent = runDefaultHint;
     button.dataset.wasBusy = String(state.running || state.queued || blocked);
+    refreshStatusBanner(state).catch(() => {});  // Tried again at the next status check.
   } catch (error) {
     // Leave the button's current state alone if the status check fails.
     if (button.dataset.wasBusy === 'true') document.getElementById('run-result').textContent =
