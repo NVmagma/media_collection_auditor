@@ -77,6 +77,9 @@ Also under consideration:
   Design constraints: admin-only with CSRF, a confirmation step, written through the auditor's own state
   or Jellyfin tags with a re-check under the worker lock, recorded in History, and approval-gated if it
   moves or deletes media. Protect (auditor-local list) already exists and is the first step.
+  Jellyfin metadata tags and favorites must keep working alongside this, because family members decide
+  that way (Jellyfin heart = Keep). Auditor decisions add a second path; they never replace the tags or
+  favorites, and a conflict between them resolves to the safer outcome (Keep).
 
 - A Jellyfin "Leaving Soon" view for family accounts.
 - Faster title rendering on Overview and Review.
