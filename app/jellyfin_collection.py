@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 
 from app.jellyfin_signals import review_jellyfin_observation
 from app.protected_titles import ProtectionUnavailable, is_protected
+from app.removal_marks import MarksUnavailable, is_marked
 
 PAGE_SIZE = 100
 FIELDS = ("played", "favorite", "disliked", "keep", "keep_all", "protected")
@@ -238,6 +239,12 @@ def collect_title_observation(*, fetch, jellyfin_type, folder, media_key, now,
             signals["keep"] |= keep_all_tv
             signals["keep_all"] |= tag_names["keep_all"] in normalized or keep_all_tv
             signals["protected"] |= tag_names["protected"] in normalized
+        try:
+            locally_marked = is_marked(media_key)
+        except MarksUnavailable:
+            locally_marked = False  # An unreadable removal list can only make the scan do less.
+        if locally_marked:
+            signals["disliked"] = True  # Same effect as the not-at-all tag; protection still wins.
         if locally_protected:
             signals["protected"] = True
             observed_tags.add(tag_names["protected"].lower())

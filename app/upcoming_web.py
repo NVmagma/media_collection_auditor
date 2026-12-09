@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, g, render_template, request, session
 
-from app import protected_titles
+from app import protected_titles, removal_marks
 from app.leaving_soon_message import leaving_titles
 from app.json_worker_cycle import stage_paths
 from app.tv_season_deletion_policy import validate_season_deletion
@@ -111,5 +111,26 @@ def create_blueprint(*, is_admin, observations):
         except protected_titles.ProtectionRefused:
             return {'ok': False, 'message': 'Could not protect the title; nothing was changed.'}, 409
         return {'ok': True, 'message': 'Protected.'}
+
+    @bp.post('/api/remove-title')
+    def mark_for_removal():
+        if not is_admin():
+            return {'ok': False, 'message': 'Administrator access required.'}, 403
+        body = request.get_json(silent=True)
+        token = body.get('csrf') if isinstance(body, dict) else None
+        origin = request.headers.get('Origin')
+        if (not origin or urlsplit(origin).netloc != request.host or not isinstance(token, str)
+                or not session.get('upcoming_csrf')
+                or not hmac.compare_digest(token.encode(), session['upcoming_csrf'].encode())):
+            return {'ok': False, 'message': 'Invalid request. Reload the page.'}, 403
+        try:
+            if (body.get('library'), body.get('title')) in protected_titles.protected_pairs():
+                return {'ok': False, 'message': 'That title is protected. Remove its protection first.'}, 409
+            user = getattr(g, 'user', None) or {}
+            added = removal_marks.add(body.get('library'), body.get('title'), by=user.get('name') or 'administrator',
+                                      note='Marked for removal from the dashboard')
+        except (protected_titles.ProtectionUnavailable, removal_marks.MarksRefused, removal_marks.MarksUnavailable):
+            return {'ok': False, 'message': 'Could not mark the title; nothing was changed.'}, 409
+        return {'ok': True, 'message': 'Marked.' if added else 'Already marked.'}
 
     return bp
