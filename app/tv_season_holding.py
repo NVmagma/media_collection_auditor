@@ -1,4 +1,5 @@
 """Prepare the dashboard view from saved season-staging records."""
+import os
 from datetime import datetime, timedelta, timezone
 
 from app.dashboard_tracking_snapshot import observation_datetime
@@ -53,6 +54,54 @@ def show_season_status(season_rows, season_check):
                         'detail': ('Season ' if len(seasons) == 1 else 'Seasons ') + numbers + ' in Leaving Soon'
                                   + (f'; grace period ends {ends[0]}' if ends else '') + '.'}
     return sorted(shows.values(), key=lambda row: (row['status'] != 'Staged', row['title'].casefold()))
+
+
+LIMIT = 200
+
+
+def untracked_folders(holding_root, state):
+    """Folders in season Holding that the auditor has no record of. Read-only: nothing is opened for writing.
+
+    Returns {'rows': [...], 'incomplete': bool}. Each row has show, name, kind ('season' or 'other') and
+    an explanation. A missing Holding folder means there is nothing to report.
+    """
+    archive = state.get(ARCHIVE, {})
+    known = set()
+    for key, record in (archive.items() if isinstance(archive, dict) else ()):
+        try:
+            _, show, _ = key.split('/')
+            known.add((show, record['name']))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+    rows, incomplete = [], False
+    try:
+        shows = sorted(os.scandir(holding_root), key=lambda entry: entry.name.casefold())
+    except FileNotFoundError:
+        return {'rows': [], 'incomplete': False}
+    except OSError:
+        return {'rows': [], 'incomplete': True}
+    for show in shows:
+        if show.name.startswith('.'):
+            continue
+        if not show.is_dir(follow_symlinks=False):
+            rows.append({'show': show.name, 'name': '', 'kind': 'other',
+                         'why': 'A file or link sits directly in season Holding; the auditor never touches it.'})
+            continue
+        try:
+            children = sorted(os.scandir(show.path), key=lambda entry: entry.name.casefold())
+        except OSError:
+            incomplete = True
+            continue
+        for child in children:
+            if child.name.startswith('.') or (show.name, child.name) in known:
+                continue
+            season = child.is_dir(follow_symlinks=False) and SEASON_FOLDER.fullmatch(child.name)
+            rows.append({'show': show.name, 'name': child.name, 'kind': 'season' if season else 'other',
+                         'why': ('Looks like a season, but no scan staged it, so it has no record and no timer.'
+                                 if season else 'Not a season folder; the auditor never touches it.')})
+            if len(rows) >= LIMIT:
+                return {'rows': rows, 'incomplete': True}
+    return {'rows': rows, 'incomplete': incomplete}
 
 
 def holding_seasons(state, *, holding_days, display_zone=None, now=None):
