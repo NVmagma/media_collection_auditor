@@ -429,3 +429,21 @@ body.app-shell{padding-top:56px}
 .app-shell.upcoming-app table{width:100%}
 .app-shell.upcoming-app td:last-child{min-width:0;width:1%}
 @media(max-width:800px){.app-shell.dashboard-app main,.app-shell.dashboard-app.viewing-overview main{margin:10px}.app-shell.dashboard-app.viewing-library main{margin:0}.app-shell.dashboard-app.viewing-overview .run-cards{grid-template-columns:1fr}}
+
+/* Settings and review screens: full width, flat sections, compact fields. */
+.app-shell.settings-app .settings-main{max-width:1100px;padding:14px 24px 32px;margin:0}
+.app-shell.settings-app.upcoming-app .settings-main{max-width:none;padding:0 18px 24px}
+.app-shell.logs-app main{width:auto;max-width:none;margin:14px 18px}
+.app-shell.logs-app main .panel{background:transparent;border:0;padding:0}
+.app-shell.logs-app main .panel+.panel{border-top:1px solid #383838;padding-top:14px;margin-top:14px}
+.app-shell.settings-app .settings-section h2,.app-shell.logs-app main h2{font-size:18px;font-weight:400;margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid #444}
+.app-shell.settings-app .section-description{margin:0 0 10px;font-size:13px}
+.app-shell.settings-app .setting-row{grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:20px;min-height:0;padding:9px 0 9px 10px;border-bottom:0}
+.app-shell.settings-app .setting-row:hover{background:#262626}
+.app-shell .settings-main input:not([type=checkbox]):not([type=radio]),.app-shell .settings-main select,.app-shell .settings-main textarea,.app-shell.logs-app main input:not([type=checkbox]):not([type=radio]),.app-shell.logs-app main select{background:#333;color:#eee;border:1px solid #555;border-radius:3px;padding:7px 10px;font-size:14px}
+.app-shell .setting-control input:not([type=checkbox]),.app-shell .setting-control select{max-width:520px}
+.app-shell .source-indicator{margin-top:4px;padding:1px 7px;border-radius:3px;border-color:#4a4a4a;color:#9a9a9a}
+.app-shell .settings-main button,.app-shell.logs-app main button{border-radius:3px;padding:7px 14px;font-size:13px}
+.app-shell.logs-app main .notice,.app-shell.settings-app .alert{border-radius:3px}
+.app-shell .app-content main a{color:#35c5f4}
+@media(max-width:850px){.app-shell.settings-app .settings-main{padding:10px}.app-shell.settings-app .setting-row{grid-template-columns:minmax(0,1fr);gap:6px}.app-shell.logs-app main{margin:10px}}
