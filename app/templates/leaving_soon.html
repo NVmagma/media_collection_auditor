@@ -4,6 +4,7 @@
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% else %}
 <p>Everything in Holding or staged for removal, soonest first. This is the same list the weekly family message uses. Dates are estimates; the scan rechecks every safety gate first.</p>
 <p class="muted">{% if preview %}Preview mode: nothing will be moved or deleted.{% else %}Live mode.{% endif %} Protecting a title keeps it off this list and the next live scan treats it as Keep.</p>
+<p class="deletion-state"><strong>Permanent deletion:</strong> whole titles <span class="state-{{ 'on' if titles_on and not preview else 'off' }}">{{ 'on' if titles_on and not preview else 'off' }}</span> · TV seasons <span class="state-{{ 'on' if seasons_on and not preview else 'off' }}">{{ 'on' if seasons_on and not preview else 'off' }}</span>.{% if preview %} Preview mode: nothing is moved or deleted.{% endif %} When off, titles here are moved aside but never deleted. Change this in Settings.</p>
 <section class="settings-section"><h2>Leaving ({{ total }})</h2>
 {% if rows %}<div class="leaving-grid">
 {% for row in rows %}<div class="leaving-card"><a class="leaving-poster" href="{{ url_for('title_page', library=row.library, title=row.title) }}"><span class="leaving-fallback">{{ row.title[:1] }}</span><img loading="lazy" alt="" src="/api/poster?library={{ row.library|urlencode }}&amp;title={{ row.title|urlencode }}" onerror="this.remove()"></a>

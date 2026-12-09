@@ -466,3 +466,5 @@ body.app-shell{padding-top:56px}
 .app-shell.upcoming-app .leaving-info .muted{font-size:11px}
 .app-shell.upcoming-app button.leaving-protect{width:auto;min-width:0;height:auto;padding:3px 12px;font-size:11px;writing-mode:horizontal-tb;white-space:nowrap;margin-top:2px}
 .app-shell.upcoming-app .settings-main>p{max-width:760px}
+
+.app-shell.upcoming-app .deletion-state{font-size:13px}.app-shell.upcoming-app .state-on{color:#f05050;font-weight:700}.app-shell.upcoming-app .state-off{color:#27c24c;font-weight:700}
