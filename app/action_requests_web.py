@@ -6,7 +6,7 @@ from flask import Blueprint, abort, redirect, render_template, request, session,
 
 from app import action_executors as executors
 from app import action_requests as store
-from app import protected_titles
+from app import protected_titles, removal_marks
 from app.action_requests import ActionRefused
 
 NOTICES = {
@@ -17,6 +17,8 @@ NOTICES = {
     'store_unavailable': 'The request list could not be read.',
     'unprotected': 'Protection removed. The normal lifecycle applies to that title again.',
     'unprotect_missing': 'That title is no longer protected.',
+    'unmarked': 'Removal mark cleared. The normal lifecycle applies to that title again.',
+    'unmark_missing': 'That title is no longer marked for removal.',
     'protection_unavailable': 'The protection list could not be read or written. Nothing was changed.',
 }
 KIND_LABELS = {'scan': 'Run a scan', 'forget_record': 'Forget a tracking record', 'protect_title': 'Protect a title'}
@@ -72,12 +74,16 @@ def create_blueprint(*, is_admin, current_name, read_state):
             protection_error = None
         except protected_titles.ProtectionUnavailable:
             protected, protection_error = [], 'The protection list could not be read. Live scans are paused until it is repaired.'
+        try:
+            marked, marks_error = removal_marks.entries(), None
+        except removal_marks.MarksUnavailable:
+            marked, marks_error = [], 'The removal list could not be read. Nothing is treated as marked.'
         notice = NOTICES.get(request.args.get('notice', ''))
         result = RESULT_LABELS.get(request.args.get('result', ''))
         return render_template('action_requests.html', csrf=csrf_token(), pending=[r for r in rows if r['status'] == 'pending'],
                                recent=[r for r in rows if r['status'] != 'pending'], notice=notice, result=result,
                                error=error, kinds=KIND_LABELS, results=RESULT_LABELS,
-                               protected=protected, protection_error=protection_error)
+                               protected=protected, protection_error=protection_error, marked=marked, marks_error=marks_error)
 
     @bp.post('/action-requests/<request_id>')
     def decide(request_id):
@@ -103,6 +109,26 @@ def create_blueprint(*, is_admin, current_name, read_state):
         except ActionRefused:
             code = 'outcome_unknown'
         return redirect(url_for('action_requests.page', notice='approved', result=code))
+
+    @bp.post('/removal-marks/<identifier>/remove')
+    def unmark(identifier):
+        origin = request.headers.get('Origin') or request.headers.get('Referer')
+        token = request.form.get('csrf', '')
+        if (not origin or urlsplit(origin).netloc != request.host or not session.get('action_requests_csrf')
+                or not hmac.compare_digest(token.encode(), session['action_requests_csrf'].encode())):
+            abort(403)
+        try:
+            removed = removal_marks.remove(identifier)
+        except (removal_marks.MarksRefused, removal_marks.MarksUnavailable):
+            return redirect(url_for('action_requests.page', notice='protection_unavailable'))
+        if removed is None:
+            return redirect(url_for('action_requests.page', notice='unmark_missing'))
+        try:
+            store.audit('unmarked', {'id': identifier, 'kind': 'remove_title', 'tier': 'admin',
+                                     'params': {'library': removed['library'], 'title': removed['title']}}, by=current_name())
+        except ActionRefused:
+            pass
+        return redirect(url_for('action_requests.page', notice='unmarked'))
 
     @bp.post('/protected-titles/<identifier>/remove')
     def unprotect(identifier):

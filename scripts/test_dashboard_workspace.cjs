@@ -137,9 +137,9 @@ if (!file) throw Error('Pass the synthetic page rendered by tests/dashboard_work
     const fullShows = page.getByRole('region', {name: /Full Shows Leaving Soon/});
     const staged = page.getByRole('region', {name: /Seasons Leaving Soon/});
     assert.match(await fullShows.locator('tbody').innerText(), /Harbor Nights/);
-    assert.match(await staged.locator('tbody').innerText(), /Lantern House/);
+    assert.match(await staged.locator('tbody').first().innerText(), /Lantern House/);
     await page.locator('[data-view="posters"]').click();
-    assert.equal(await staged.locator('table').isVisible(), false);
+    assert.equal(await staged.locator('table').first().isVisible(), false);
     const seasonCard = staged.locator('.media-poster-row');
     assert.match(await seasonCard.innerText(), /Lantern House.*Season 1/s);
     assert.match(await seasonCard.locator('img').getAttribute('src'), /\/api\/poster\?library=TV/);

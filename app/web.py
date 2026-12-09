@@ -1124,6 +1124,8 @@ def dashboard(initial_workspace="Overview"):
     timings.mark('history')
     from app.tv_season_holding import last_season_check
     season_check = last_season_check(history, display_zone=display_zone)
+    from app.tv_season_holding import show_season_status
+    season_status = show_season_status(season_holding.get('rows', []) if season_holding else [], season_check)
     registered_libraries = bool(str({**os.environ, **config}.get("MEDIA_LIBRARIES", "")).strip())
     dashboard_libraries = ([(definition.name, definition.name) for definition in library_definitions]
                            if registered_libraries else [("Movies", "Movies"), ("TV", "TV Shows")])
@@ -1144,7 +1146,7 @@ def dashboard(initial_workspace="Overview"):
     banner = status_banner(run=run, settings={**os.environ, **config}, state_error=state_error,
                            blocked_reason=blocked_reason, findings=len(health_issues), admin=admin_authorized())
     page = render_template("dashboard.html", banner=banner, future_dated=future_dated, jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
-                           preview=preview, season_holding=season_holding, season_check=season_check, keep_csrf=(session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if admin_authorized() else None), dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
+                           preview=preview, season_holding=season_holding, season_check=season_check, season_status=season_status, keep_csrf=(session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if admin_authorized() else None), dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
     timings.mark('render')
     app.logger.info('Dashboard timing: %s', timings.header())
     if not isinstance(page, str):
@@ -1595,6 +1597,23 @@ def test_notification(kind):
     else:
         ok, message = test_destination(saved, kind)
     return {'ok': ok, 'message': message}, 200, {'Cache-Control': 'no-store'}
+
+
+@app.get('/api/family-message-preview')
+def family_message_preview():
+    """What the weekly family message would say right now. Admin-only and read-only; sends nothing."""
+    if not admin_authorized():
+        return {'ok': False, 'message': 'Administrator access required.'}, 403
+    from app.json_worker_service import schedule_now, settings_snapshot
+    from app.leaving_soon_message import preview
+    try:
+        saved = settings_snapshot()
+        text = preview(saved, now=schedule_now(saved))
+    except Exception:
+        return {'ok': False, 'message': 'The preview could not be built. Saved tracking or settings need review.'}, 409, \
+            {'Cache-Control': 'no-store'}
+    return {'ok': True, 'text': text or 'Nothing is leaving right now, so no message would be sent.'}, 200, \
+        {'Cache-Control': 'no-store'}
 
 
 @app.get('/api/run-status')

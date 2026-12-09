@@ -77,6 +77,9 @@ Also under consideration:
   Design constraints: admin-only with CSRF, a confirmation step, written through the auditor's own state
   or Jellyfin tags with a re-check under the worker lock, recorded in History, and approval-gated if it
   moves or deletes media. Protect (auditor-local list) already exists and is the first step.
+  Owner also wants a **Remove** choice next to Keep in the Library Details dialog, including individual TV
+  seasons (requested 2026-12-09). Remove moves media toward Removal, so it is approval-gated like other
+  move/delete actions (request, then approve on Action requests), never a one-click direct move.
   Jellyfin metadata tags and favorites must keep working alongside this, because family members decide
   that way (Jellyfin heart = Keep). Auditor decisions add a second path; they never replace the tags or
   favorites, and a conflict between them resolves to the safer outcome (Keep).

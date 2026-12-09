@@ -90,6 +90,16 @@ def compose(rows, *, today, favorites_keep):
     return '\n'.join(lines + [footer])
 
 
+def preview(settings, *, now):
+    """The message text the family would receive now, or None when nothing is leaving. Sends nothing."""
+    with JsonTrackingStore(settings.get('STATE_FILE', '/app/logs/auditor_state.json')).session() as session:
+        session.verify()
+        protected = protected_pairs()
+        rows = (leaving_titles(session.state, settings, protected)
+                + leaving_seasons(session.state, settings, protected, zone=now.tzinfo))
+    return compose(rows, today=now.date(), favorites_keep=_on(settings, 'FAVORITES_TRIGGER_KEEP', 'true'))
+
+
 def send(settings, *, now, deliver=_deliver, test=False):
     """Return 'sent', 'empty', 'no_destination' or 'failed'. Never changes tracking or media."""
     url = settings.get(WEBHOOK) or ''

@@ -12,7 +12,7 @@ class SeasonPlan:
     blocked: bool = False
 
 
-def plan_seasons(*, tags, active, leaving_soon, verified, keep_all_tag='keep-all-seasons'):
+def plan_seasons(*, tags, active, leaving_soon, verified, keep_all_tag='keep-all-seasons', marked=()):
     """Use season numbers that have verified episodes in either location.
 
     The caller must check the show identity, tags, and both folder inventories.
@@ -33,8 +33,12 @@ def plan_seasons(*, tags, active, leaving_soon, verified, keep_all_tag='keep-all
     latest = max(regular, default=None)
     if normalized.intersection({'keep-all', 'keep-all-seasons', 'keep-forever', keep_all_tag.casefold()}):
         return SeasonPlan(latest=latest, restore=tuple(sorted(leaving_soon - {0})))
-    if 'one-season' not in normalized or latest is None:
+    # The administrator's removal marks add seasons to stage; every keep tag above has already won.
+    wanted = {number for number in marked if type(number) is int and number in active and number > 0}
+    if ('one-season' not in normalized or latest is None) and not wanted:
         return SeasonPlan(latest=latest)
-    return SeasonPlan(latest=latest,
-                      stage=tuple(sorted(number for number in active if 0 < number < latest)),
-                      restore=(latest,) if latest in leaving_soon else ())
+    policy = set()
+    if 'one-season' in normalized and latest is not None:
+        policy = {number for number in active if 0 < number < latest}
+    restore = (latest,) if latest in leaving_soon and 'one-season' in normalized and latest not in marked else ()
+    return SeasonPlan(latest=latest, stage=tuple(sorted(policy | wanted)), restore=restore)

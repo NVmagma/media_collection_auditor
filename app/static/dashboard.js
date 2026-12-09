@@ -132,6 +132,14 @@ document.querySelectorAll('.inspect-title').forEach(button => button.addEventLis
     keepButton.dataset.library = row.dataset.mediaLibrary || '';
     keepButton.dataset.title = row.dataset.mediaTitle;
     keepButton.disabled = false;
+    const removeButton = document.getElementById('inspector-remove-button');
+    removeButton.dataset.library = keepButton.dataset.library;
+    removeButton.dataset.title = keepButton.dataset.title;
+    removeButton.disabled = false;
+    removeButton.classList.toggle('hidden-section', stage !== 'Waiting');
+    const seasonBox = document.getElementById('inspector-season');
+    seasonBox.classList.toggle('hidden-section', row.dataset.mediaLibrary !== 'TV' || stage === 'Keep');
+    document.getElementById('inspector-season-number').value = '';
     keep.classList.toggle('hidden-section', stage === 'Keep' || !row.dataset.mediaLibrary);
   }
   document.getElementById('title-inspector').classList.remove('hidden-section');
@@ -151,6 +159,34 @@ if (keepButton) keepButton.addEventListener('click', async () => {
     if (result.ok) { alert('Protected. The next live scan will move it to Keep.'); closeInspector(true); }
     else { alert(result.message); keepButton.disabled = false; }
   } catch (_) { alert('The request could not be sent.'); keepButton.disabled = false; }
+});
+const removeButton = document.getElementById('inspector-remove-button');
+if (removeButton) removeButton.addEventListener('click', async () => {
+  if (!confirm('Mark "' + removeButton.dataset.title + '" for removal? The next live scan moves it to Holding (Leaving Soon). Normal timers and protections still apply, and nothing is deleted without deletion enabled. You can clear the mark under Action requests.')) return;
+  removeButton.disabled = true;
+  try {
+    const response = await fetch('/api/remove-title', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({csrf: removeButton.dataset.csrf, library: removeButton.dataset.library, title: removeButton.dataset.title})});
+    const result = await response.json();
+    if (result.ok) { alert('Marked. The next live scan will move it to Holding.'); closeInspector(true); }
+    else { alert(result.message); removeButton.disabled = false; }
+  } catch (_) { alert('The request could not be sent.'); removeButton.disabled = false; }
+});
+const seasonButton = document.getElementById('inspector-season-button');
+if (seasonButton) seasonButton.addEventListener('click', async () => {
+  const number = parseInt(document.getElementById('inspector-season-number').value, 10);
+  const show = document.getElementById('inspector-remove-button').dataset.title;
+  if (!(number >= 1 && number <= 99)) { alert('Enter a season number from 1 to 99.'); return; }
+  if (!confirm('Mark Season ' + number + ' of "' + show + '" for removal? The next live scan stages it in Leaving Soon (one season per show per scan). Keep tags and protection still win, and nothing is deleted without season deletion enabled. You can clear the mark under Action requests.')) return;
+  seasonButton.disabled = true;
+  try {
+    const response = await fetch('/api/remove-title', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({csrf: seasonButton.dataset.csrf, library: 'TV', title: show, season: number})});
+    const result = await response.json();
+    if (result.ok) { alert('Marked. The next live scan will stage that season.'); closeInspector(true); }
+    else alert(result.message);
+  } catch (_) { alert('The request could not be sent.'); }
+  seasonButton.disabled = false;
 });
 document.body.classList.add('dashboard-ready');
 let initialWorkspace = document.body.dataset.initialWorkspace || 'Overview';

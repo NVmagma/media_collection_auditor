@@ -12,6 +12,7 @@ from app.json_worker_cycle import stage_paths
 from app.orphan_inventory import VIDEO_SUFFIXES, inspect_title
 from app.title_identity import validate_title_folder
 from app.tv_season_move import ARCHIVE, SEASON_FOLDER
+from app import removal_marks
 from app.tv_season_policy import plan_seasons
 from app.media_libraries import configured_media_libraries
 
@@ -149,10 +150,15 @@ def inspect_show(title, settings, load_state):
     tags = set(result['observed_tags'])
     if captured.get('PROTECT_TAG', 'keep-forever').casefold() in tags:
         tags.add('keep-forever')
+    try:
+        marked = removal_marks.marked_seasons('TV', title)
+    except removal_marks.MarksUnavailable:
+        marked = ()  # An unreadable removal list can only make the scan do less.
     plan = plan_seasons(tags=tags,
                         active=[number for number, item in seasons.items() if item['status'] == 'video_present'],
                         leaving_soon=staged.keys(), verified=True,
-                        keep_all_tag=captured.get('KEEP_ALL_SEASONS_TAG', 'keep-all-seasons'))
+                        keep_all_tag=captured.get('KEEP_ALL_SEASONS_TAG', 'keep-all-seasons'),
+                        marked=marked)
 
     return {'plan': plan, 'active_parent': active, 'holding_parent': holding / title,
             'active': seasons, 'staged': staged, 'series_id': series_id, 'sonarr_path': expected_path,
