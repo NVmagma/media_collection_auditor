@@ -25,3 +25,13 @@ def test_unreadable_or_slow_folder_is_incomplete(tmp_path):
 
 def test_every_cleanup_reason_has_a_next_step():
     assert set(NEXT_STEPS) == BLOCKERS
+
+
+def test_skipped_titles_get_a_next_step_but_completed_ones_do_not():
+    from app.scan_details import REASONS, NEXT_STEPS, project_details
+    assert set(NEXT_STEPS) <= set(REASONS)
+    def item(outcome):
+        return {'library': 'Movies', 'title': 'A', 'stage': 'Waiting', 'destination': None,
+                'reason_code': 'arr_record_missing', 'outcome': outcome}
+    rows = project_details({'schema_version': 1, 'total_records': 2, 'items': [item('skipped'), item('completed')]})['items']
+    assert 'Radarr/Sonarr' in rows[0]['next_step'] and rows[1]['next_step'] == ''

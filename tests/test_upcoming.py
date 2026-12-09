@@ -76,3 +76,33 @@ def test_staged_seasons_show_when_deletion_is_on(monkeypatch):
     monkeypatch.setattr(upcoming, 'validate_season_deletion', lambda settings: True)
     rows = upcoming.staged_season_deletions(**args)
     assert [(r['title'], r['due'], r['protected']) for r in rows] == [('Show', True, False), ('Later', False, True)]
+
+
+def test_leaving_soon_lists_holding_titles_soonest_first(monkeypatch, tmp_path):
+    monkeypatch.setattr(protected_titles, 'PROTECTED_FILE', tmp_path / 'protected.json')
+    state = {'queued': {key('Later'): datetime.now().isoformat(), key('Sooner'): (datetime.now() - timedelta(days=60)).isoformat()}}
+    app = Flask(__name__, template_folder='../app/templates')
+    app.secret_key = 'synthetic'
+    app.add_url_rule('/title', 'title_page', lambda: '')
+    app.context_processor(lambda: {'viewer': {'admin': False}})
+    app.register_blueprint(create_blueprint(is_admin=lambda: False,
+                                            observations=lambda: ({'ENABLE_MOVIES': 'true'}, NOW, state, {'execution_mode': 'scheduled_live_moves', 'permanent_deletion_authorized': True}, [])))
+    html = app.test_client().get('/leaving-soon').get_data(as_text=True)
+    assert 'whole titles <span class="state-on">on' in html and 'TV seasons <span class="state-off">off' in html
+    assert html.index('Sooner') < html.index('Later') and 'Any day now' in html and 'protect-title' not in html
+
+
+def test_title_page_offers_keep_only_to_admins_for_unprotected_non_keep_titles():
+    app = Flask(__name__, template_folder='../app/templates')
+    app.add_url_rule('/title', 'title_page', lambda: '')
+    app.context_processor(lambda: {'viewer': {'admin': False}})
+    item = {'stage': 'Holding', 'tracked_in': {}, 'next_step': {'to': None}, 'protected_locally': False}
+    def page(csrf, **changes):
+        with app.test_request_context():
+            from flask import render_template
+            return render_template('title.html', library='Movies', title='A', item={**item, **changes}, decisions=[],
+                                   error=None, csrf=csrf)
+    assert 'Keep this title' in page('t')
+    assert 'Keep this title' not in page(None)
+    assert 'Keep this title' not in page('t', protected_locally=True)
+    assert 'Keep this title' not in page('t', stage='Keep')

@@ -8,9 +8,25 @@
 <ul>{% for stage, record in item.tracked_in.items() %}<li>{{ stage }} since {{ record.since }}{% if record.age_days is not none %} ({{ record.age_days }} days){% endif %}</li>{% endfor %}</ul>
 {% if item.next_step.to %}<p>Next: {{ item.next_step.to }}{% if item.next_step.days_remaining is none %}, timing unknown.{% elif item.next_step.past_due %}, timer has expired. A scan still applies every safety check.{% else %} in {{ item.next_step.days_remaining }} day(s).{% endif %}</p>{% else %}<p>Kept. No further step is scheduled.</p>{% endif %}
 <p>Auditor protection list: {% if item.protected_locally is none %}could not be read{% elif item.protected_locally %}protected{% else %}not listed{% endif %}</p>
+{% if csrf and item.protected_locally is false and item.stage != 'Keep' %}<p><button type="button" class="protect-title" data-library="{{ library }}" data-title="{{ title }}">Keep this title</button> <span class="muted">Adds it to your protection list. The next live scan moves it to Keep and it is never deleted. Nothing is changed in Jellyfin.</span></p>{% endif %}
+{% if csrf and item.protected_locally %}<p class="muted">To undo, remove it under <a href="/action-requests">Action requests</a>.</p>{% endif %}
 {% else %}<p>No tracking record exists for this title.</p>{% endif %}</section>
 <section class="settings-section"><h2>Recent scan decisions</h2>
 {% if decisions %}<table><thead><tr><th>Scan</th><th>Mode</th><th>Stage</th><th>Result</th><th>Why</th></tr></thead><tbody>
 {% for row in decisions %}<tr><td>{{ row.started_at }}</td><td>{{ row.mode }}</td><td>{{ row.stage }}</td><td>{{ row.outcome }}</td><td>{{ row.reason }}</td></tr>{% endfor %}</tbody></table>
 {% else %}<p>No recorded scan mentions this title.</p>{% endif %}</section>
-{% endif %}<p><a href="/">Return to dashboard</a></p></main></div></body></html>
+{% endif %}<p><a href="/">Return to dashboard</a></p></main></div>
+{% if csrf %}<script>
+document.addEventListener('click', async function (event) {
+  var b = event.target.closest('.protect-title'); if (!b) return;
+  if (!confirm('Keep "' + b.dataset.title + '"? It will never be deleted, and the next live scan treats it as Keep. You can remove protection under Action requests.')) return;
+  b.disabled = true;
+  try {
+    var r = await fetch('/api/protect-title', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({csrf: {{ csrf|tojson }}, library: b.dataset.library, title: b.dataset.title})});
+    var d = await r.json();
+    if (d.ok) location.reload(); else { alert(d.message); b.disabled = false; }
+  } catch (e) { alert('The request could not be sent.'); b.disabled = false; }
+});
+</script>{% endif %}</body></html>
+

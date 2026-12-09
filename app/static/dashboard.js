@@ -126,12 +126,32 @@ document.querySelectorAll('.inspect-title').forEach(button => button.addEventLis
   const clock = row.querySelector('span[title]');
   document.getElementById('inspector-since').textContent = clock ? clock.textContent : 'Unknown';
   document.getElementById('inspector-explanation').replaceChildren(...Array.from(source.querySelectorAll('p')).map(p => p.cloneNode(true)));
+  const keep = document.getElementById('inspector-keep');
+  if (keep) {
+    const keepButton = document.getElementById('inspector-keep-button');
+    keepButton.dataset.library = row.dataset.mediaLibrary || '';
+    keepButton.dataset.title = row.dataset.mediaTitle;
+    keepButton.disabled = false;
+    keep.classList.toggle('hidden-section', stage === 'Keep' || !row.dataset.mediaLibrary);
+  }
   document.getElementById('title-inspector').classList.remove('hidden-section');
   document.getElementById('library-layout').classList.add('has-selection');
   button.setAttribute('aria-expanded', 'true');
   inspectorTrigger = button;
   document.getElementById('close-inspector').focus();
 }));
+const keepButton = document.getElementById('inspector-keep-button');
+if (keepButton) keepButton.addEventListener('click', async () => {
+  if (!confirm('Keep "' + keepButton.dataset.title + '"? It will never be deleted, and the next live scan treats it as Keep. You can remove protection under Action requests.')) return;
+  keepButton.disabled = true;
+  try {
+    const response = await fetch('/api/protect-title', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({csrf: keepButton.dataset.csrf, library: keepButton.dataset.library, title: keepButton.dataset.title})});
+    const result = await response.json();
+    if (result.ok) { alert('Protected. The next live scan will move it to Keep.'); closeInspector(true); }
+    else { alert(result.message); keepButton.disabled = false; }
+  } catch (_) { alert('The request could not be sent.'); keepButton.disabled = false; }
+});
 document.body.classList.add('dashboard-ready');
 let initialWorkspace = document.body.dataset.initialWorkspace || 'Overview';
 if (initialWorkspace !== 'Review') {
