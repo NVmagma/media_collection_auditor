@@ -100,6 +100,9 @@ if (!file) throw Error('Pass the synthetic page rendered by tests/dashboard_work
     await section('Movies');
     assert.equal(await page.locator('#library-toolbar').isVisible(), true);
     assert.equal(await page.locator('.run-cards').isVisible(), false);
+    // Posters are the default; the row checks below use the table.
+    assert.equal(await page.locator('[data-view="posters"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('[data-view="table"]').click();
     const movieStage = page.locator('[data-stage-panel="Movies:Waiting"]');
     const inventoryCount = await page.locator('[data-stage-tab="Movies:Waiting"]').textContent();
     await page.locator('#library-search').fill('QUIET');

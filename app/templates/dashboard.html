@@ -34,6 +34,10 @@
       <div class="library-picker" role="group" aria-label="Media library">
         {% for library, label in dashboard_libraries %}<button type="button" data-tab="{{ label }}" data-library-name="{{ library }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
         {% endfor %}      </div>
+      <div class="library-search-tools">
+        <label>Search titles<input id="library-search" type="search" placeholder="Search this library…" autocomplete="off"></label>
+        <label>Sort titles<select id="library-sort"><option value="asc">Title A–Z</option><option value="desc">Title Z–A</option></select></label>
+      </div>
       <div class="dashboard-view-switch" role="group" aria-label="Media display style">
         <span class="muted">Display</span>
         <button type="button" class="view-switch-button selected" data-view="table" aria-pressed="true">Table</button>
@@ -181,10 +185,6 @@
     <div class="library-layout hidden-section" id="library-layout">
     <div class="library-browser">
       {% if hidden_metadata_folders %}<p class="muted">{{ hidden_metadata_folders }} verified metadata-only folders hidden from Library. Review them under Cleanup Review after a scan; no files were removed.</p>{% endif %}
-      <div class="library-search-tools">
-        <label>Search titles<input id="library-search" type="search" placeholder="Search this library…" autocomplete="off"></label>
-        <label>Sort titles<select id="library-sort"><option value="asc">Title A–Z</option><option value="desc">Title Z–A</option></select></label>
-      </div>
       <p id="library-results" class="muted" role="status" aria-live="polite"></p>
     {% for library, label in dashboard_libraries %}
     <section class="panel dashboard-section hidden-section" data-panel="{{ label }}">

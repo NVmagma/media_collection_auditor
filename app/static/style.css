@@ -376,3 +376,35 @@ body.app-shell{padding-top:56px}
 .app-shell button{border-radius:3px}
 @media(max-width:850px){.app-shell .sidebar{flex-basis:64px;padding:0 0 10px}.app-shell .side-nav a,.app-shell .sidebar-categories button{padding:10px 6px}.app-shell .sidebar-footer{margin:10px 6px 0}}
 @media(max-width:520px){.app-shell .sidebar{flex-basis:52px}}
+
+/* Library: one toolbar, then a poster grid with a bar in the stage's colour. */
+.dashboard-app .workspace-eyebrow{display:none}
+.dashboard-app.viewing-library .workspace-heading{display:none}
+.dashboard-app.viewing-library main{margin-top:0;width:auto;max-width:none;padding:0}
+.dashboard-app .library-toolbar{position:sticky;top:56px;z-index:50;background:#262626;border-bottom:1px solid #383838;padding:10px 18px;margin:0 0 12px}
+.dashboard-app .library-toolbar.hidden-section{display:none}
+.dashboard-app .library-toolbar .library-search-tools{flex:1;margin:0;align-items:center;min-width:220px}
+.dashboard-app .library-toolbar .library-search-tools label{flex-direction:row;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+.dashboard-app .library-toolbar .library-search-tools input,.dashboard-app .library-toolbar .library-search-tools select{padding:6px 10px;font-size:14px;border-radius:3px}
+.dashboard-app.viewing-library .library-layout{padding:0 18px 18px}
+.dashboard-app .library-browser>.panel{background:transparent;border:0;padding:0}
+.dashboard-app .library-browser>.panel>.panel-heading,.dashboard-app .lifecycle-panel>h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.dashboard-app .lifecycle-tabs{gap:0;padding:0;margin:0 0 14px}
+.dashboard-app .lifecycle-tab{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 16px}
+.dashboard-app .lifecycle-tab.selected{background:transparent;border-bottom-color:#35c5f4;color:#35c5f4}
+.dashboard-app .media-poster-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;align-items:start}
+.dashboard-app .media-poster-list.hidden-section{display:none}
+.dashboard-app .media-poster-row{flex-direction:column;gap:0;padding:0;background:#2a2a2a;border:0;border-radius:3px;min-width:0;content-visibility:auto;contain-intrinsic-size:auto 340px}
+.dashboard-app .media-poster-row.library-filtered-out{display:none}
+.dashboard-app .media-poster-placeholder{flex:none;width:100%;height:auto;aspect-ratio:2/3;border:0;border-bottom:5px solid #35c5f4;border-radius:0}
+.dashboard-app [data-stage-panel$=":Holding"] .media-poster-placeholder{border-bottom-color:#ffa500}
+.dashboard-app [data-stage-panel$=":Removal"] .media-poster-placeholder{border-bottom-color:#f05050}
+.dashboard-app [data-stage-panel$=":Keep"] .media-poster-placeholder{border-bottom-color:#27c24c}
+.dashboard-app .media-poster-info{width:100%;padding:8px;text-align:center}
+.dashboard-app .media-poster-info h4,.dashboard-app .media-poster-info h5{font-size:13px;font-weight:600;margin:0 0 4px;overflow-wrap:anywhere}
+.dashboard-app .media-poster-info p{font-size:11px;margin:3px 0}
+.dashboard-app .media-poster-info .media-stage-label{font-size:11px}
+.dashboard-app.dashboard-ready .media-poster-info .inspect-title{display:block;margin:6px auto 2px}
+.dashboard-app .media-poster-info label{align-items:stretch;margin-top:6px;font-size:11px}
+.dashboard-app .media-poster-info select{width:100%;padding:5px;font-size:12px;border-radius:3px}
+@media(max-width:600px){.dashboard-app .library-toolbar{position:static;padding:10px}.dashboard-app .library-toolbar .library-search-tools{width:100%}.dashboard-app.viewing-library .library-layout{padding:0 10px 10px}.dashboard-app .media-poster-list{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}}
