@@ -4,6 +4,7 @@ import time
 from app import removal_marks
 from app.bottleneck_report import STAGE_SECTIONS
 from app.media_libraries import split_media_key
+from app.season_skip_causes import cause_for, CAUSES
 from app.tv_season_holding import CHECK_REASONS
 from app.tv_season_policy import ARCHIVE
 
@@ -69,12 +70,12 @@ def season_preview(titles, *, settings, load_state, review=None, clock=time.mono
             return rows, idle, unverified, ordered[index:]
         try:
             inspected = review(title, settings, load_state)
-        except (OSError, RuntimeError, ValueError, StopIteration, KeyError, TypeError):
-            unverified.append(title)
+        except (OSError, RuntimeError, ValueError, StopIteration, KeyError, TypeError) as error:
+            unverified.append({'title': title, 'detail': CAUSES.get(cause_for(error), CHECK_REASONS['season_preflight_error'])})
             continue
         plan = inspected['plan']
         if plan.blocked:
-            unverified.append(title)
+            unverified.append({'title': title, 'detail': CHECK_REASONS['season_plan_blocked']})
         elif plan.stage or plan.restore:
             rows.extend(_rows(plan, title))
         else:

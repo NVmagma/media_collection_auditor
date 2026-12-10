@@ -93,3 +93,11 @@ def test_skipped_none_keeps_prior_behavior(monkeypatch):
     # skipped=None (default) must not error and must still continue
     apply_season_plans(_Attempt(session), titles=['Show'], slots=1, settings=settings,
         read_settings=lambda: settings, completed=[], deleted=[], now=None)
+
+
+def test_recognised_failure_records_a_fixed_cause_but_still_no_message(monkeypatch):
+    skipped = []
+    def boom(*a, **k):
+        raise RuntimeError('Sonarr show path could not be verified')
+    _run(monkeypatch, skipped=skipped, inspect_show=boom)
+    assert skipped[0]['cause'] == 'sonarr_unverified' and 'could not be verified' not in json.dumps(skipped)

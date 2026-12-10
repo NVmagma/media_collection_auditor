@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from app.dashboard_tracking_snapshot import observation_datetime
+from app.season_skip_causes import CAUSES
 from app.title_identity import validate_title_folder
 from app.tv_season_move import ARCHIVE, SEASON_FOLDER
 
@@ -23,7 +24,9 @@ def last_season_check(history, *, display_zone=None):
         if not isinstance(record, dict) or record.get('dry_run') is not False or record.get('result') != 'completed':
             continue
         entries = record.get('skipped_season_actions')
-        rows = [{'title': entry['title'], 'detail': CHECK_REASONS[entry['reason']], 'reason': entry['reason']}
+        rows = [{'title': entry['title'], 'reason': entry['reason'],
+                 'detail': CAUSES.get(entry.get('cause'), CHECK_REASONS[entry['reason']])
+                           if entry['reason'] == 'season_preflight_error' else CHECK_REASONS[entry['reason']]}
                 for entry in (entries if isinstance(entries, list) else ())
                 if isinstance(entry, dict) and isinstance(entry.get('title'), str)
                 and entry.get('reason') in CHECK_REASONS]

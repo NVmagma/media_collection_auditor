@@ -40,8 +40,11 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
    `season_preflight_error`) plus `error_type`/app-internal `failure_sites`
    only — no exception message or private path — and **no change to what
    moves/deletes**; journal safety and session re-verification unchanged.
-   Still open: clearer mount-mismatch / episode-monitoring-override /
-   incomplete-observation sub-reasons and per-season preview rows.
+   **Also addressed:** a skipped season check now records a fixed `cause` (`app/season_skip_causes.py`: Sonarr
+   or Jellyfin could not confirm the show, something changed during the check, a season in both folders, staged
+   seasons not matching records, an unreadable layout, an occupied destination, unsafe settings, or a failed
+   pre-delete check). Only the app's own constant messages are recognised; nothing else is stored. History
+   rows and the Next scan page show the plain-language cause. Per-season preview rows are on Next scan.
 2. Add clearer preview and integration/API representation of individual staged
    seasons. Current title-list widgets expose whole-title Holding records.
    **Partially addressed:** read-only `GET /api/v1/staged-seasons`
