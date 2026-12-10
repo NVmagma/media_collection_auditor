@@ -244,10 +244,10 @@
           {% if season_rows %}
           <p class="muted">Grace periods follow the current Holding Days setting. Automatic deletion requires separate consent.</p>
           <div class="table-wrap"><table>
-            <thead><tr><th>Show</th><th>Season</th><th>Staged since</th><th>Grace period ends</th></tr></thead>
+            <thead><tr><th>Show</th><th>Season</th><th>Staged since</th><th>Grace period ends</th><th></th></tr></thead>
             <tbody>{% for season in season_rows %}
             <tr data-media-title="{{ season.title }}"><td>{{ season.title }}</td><td>{{ season.season }}</td><td>{{ season.staged_display }}</td>
-              <td>{{ season.grace_ends_display or 'Unavailable' }}{% if season.grace_ended %} · Ended{% endif %}</td></tr>
+              <td>{{ season.grace_ends_display or 'Unavailable' }}{% if season.grace_ended %} · Ended{% endif %}</td><td>{% if viewer.admin and keep_csrf %}<button type="button" class="adopt-season" data-return="1" data-show="{{ season.title }}" data-name="Season {{ season.season }}" data-csrf="{{ keep_csrf }}">Return to show</button>{% endif %}</td></tr>
             {% endfor %}</tbody>
           </table></div>
           <div class="media-poster-list hidden-section" aria-label="Seasons Leaving Soon poster view">
@@ -259,11 +259,20 @@
                 <span class="media-stage-label">Season {{ season.season }}</span>
                 <p>Staged since {{ season.staged_display }}</p>
                 <p>Grace period ends {{ season.grace_ends_display or '—' }}{% if season.grace_ended %} · Ended{% endif %}</p>
+                {% if viewer.admin and keep_csrf %}<button type="button" class="adopt-season" data-return="1" data-show="{{ season.title }}" data-name="Season {{ season.season }}" data-csrf="{{ keep_csrf }}">Return to show</button>{% endif %}
               </div>
             </article>
             {% endfor %}
           </div>
           {% else %}<p class="empty">No seasons staged in Leaving Soon.</p>{% endif %}
+          {% if untracked_seasons and (untracked_seasons.rows or untracked_seasons.incomplete) %}
+          <h5>Untracked folders in season Holding ({{ untracked_seasons.rows|length }}{% if untracked_seasons.incomplete %}+{% endif %})</h5>
+          <p class="muted">The auditor has no record of these, so it will not move, restore or delete them, and it may skip the whole show until they are sorted out. To fix one: if it belongs back in the show, move the folder back into the show's folder yourself and run a scan; if it should stay, leave it. Admins can <strong>Adopt</strong> a season folder: it is recorded as a staged season starting a fresh grace period (so it follows the normal rules) and Sonarr is set to not monitor it. Adopting moves nothing. <strong>Return to show</strong> adopts it and asks the next live scan to move it back into the show folder (verified, one season per show per scan); if the show carries the one-season tag, a later scan may stage an older season again.</p>
+          {% if untracked_seasons.rows %}<div class="table-wrap"><table><thead><tr><th>Show</th><th>Folder</th><th>What it is</th></tr></thead><tbody>
+          {% for row in untracked_seasons.rows %}<tr><td>{{ row.show }}</td><td>{{ row.name or '(in Holding root)' }}</td><td>{{ row.why }}{% if row.kind == 'season' and viewer.admin and keep_csrf %}<br><button type="button" class="adopt-season" data-show="{{ row.show }}" data-name="{{ row.name }}" data-csrf="{{ keep_csrf }}">Adopt</button> <button type="button" class="adopt-season" data-return="1" data-show="{{ row.show }}" data-name="{{ row.name }}" data-csrf="{{ keep_csrf }}">Return to show</button>{% endif %}</td></tr>{% endfor %}
+          </tbody></table></div>{% endif %}
+          {% if untracked_seasons.incomplete %}<p class="notice warning" role="status">Some Holding folders could not be read or the list was cut off.</p>{% endif %}
+          {% endif %}
           {% if season_status %}
           <h5>Season status by show{% if season_check and season_check.checked %} · last check {{ season_check.checked }}{% endif %}</h5>
           <div class="table-wrap"><table class="season-status"><thead><tr><th>Show</th><th>Status</th><th>Why</th></tr></thead><tbody>

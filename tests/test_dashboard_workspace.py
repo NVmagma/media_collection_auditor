@@ -119,3 +119,10 @@ def test_details_dialog_offers_keep_only_to_admins():
     viewer = render_workspace(admin=False).get_data(as_text=True)
     assert 'id="inspector-remove-button"' in admin and 'id="inspector-keep-button"' in admin and 'data-media-library="Movies"' in admin
     assert 'inspector-keep-button' not in viewer.replace('getElementById', '')
+
+
+def test_staged_season_rows_offer_return_only_to_admins():
+    admin = render_workspace(admin=True).get_data(as_text=True)
+    viewer = render_workspace(admin=False).get_data(as_text=True)
+    assert 'data-return="1" data-show="Lantern House (2026)" data-name="Season 1"' in admin
+    assert 'data-show="Lantern House (2026)" data-name="Season 1"' not in viewer

@@ -188,6 +188,22 @@ if (seasonButton) seasonButton.addEventListener('click', async () => {
   } catch (_) { alert('The request could not be sent.'); }
   seasonButton.disabled = false;
 });
+document.querySelectorAll('.adopt-season').forEach(button => button.addEventListener('click', async () => {
+  const giveBack = button.dataset.return === '1';
+  const what = giveBack
+    ? 'Return "' + button.dataset.name + '" to "' + button.dataset.show + '"? If it is not tracked yet it is adopted first. The next live scan then moves it back into the show folder after the usual checks (one season per show per scan). If the show has the one-season tag, a later scan may stage an older season again.'
+    : 'Adopt "' + button.dataset.name + '" of "' + button.dataset.show + '"? Nothing is moved. It is recorded as a staged season with a fresh grace period, and Sonarr is set not to monitor that season.';
+  if (!confirm(what)) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(giveBack ? '/api/return-season' : '/api/adopt-season', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({csrf: button.dataset.csrf, title: button.dataset.show, name: button.dataset.name})});
+    const result = await response.json();
+    if (result.ok) { alert(giveBack ? 'Return requested. The next live scan moves it back.' : 'Adopted. It is now tracked as a staged season.'); location.reload(); return; }
+    alert(result.message);
+  } catch (_) { alert('The request could not be sent.'); }
+  button.disabled = false;
+}));
 document.body.classList.add('dashboard-ready');
 let initialWorkspace = document.body.dataset.initialWorkspace || 'Overview';
 if (initialWorkspace !== 'Review') {

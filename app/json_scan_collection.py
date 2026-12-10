@@ -41,7 +41,7 @@ class LibraryInventory:
 def _has_season_marks(folder):
     from app import removal_marks
     try:
-        return bool(removal_marks.marked_seasons('TV', folder))
+        return removal_marks.any_season_marks('TV', folder)
     except removal_marks.MarksUnavailable:
         return False
 

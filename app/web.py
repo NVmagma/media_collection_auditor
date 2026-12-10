@@ -1118,6 +1118,12 @@ def dashboard(initial_workspace="Overview"):
         holding_days=deadlines["Holding"].get(tv_library.name, 0) if tv_library else 0,
         display_zone=display_zone,
     )
+    try:
+        from app.tv_season_holding import untracked_folders
+        from app.tv_season_review import season_holding_root
+        untracked = untracked_folders(season_holding_root({**os.environ, **config}), state) if tv_library else None
+    except (OSError, ValueError, RuntimeError):
+        untracked = {'rows': [], 'incomplete': True}
     timings.mark('decisions')
     run = selected_run_snapshot(snapshot)
     history = selected_run_history(read_history, 100)
@@ -1146,7 +1152,7 @@ def dashboard(initial_workspace="Overview"):
     banner = status_banner(run=run, settings={**os.environ, **config}, state_error=state_error,
                            blocked_reason=blocked_reason, findings=len(health_issues), admin=admin_authorized())
     page = render_template("dashboard.html", banner=banner, future_dated=future_dated, jellyfin_held=jellyfin_held_titles(history), signals_age=_signals_age_seconds(), dashboard_libraries=dashboard_libraries, scan_view=build_scan_view(run, history, timezone_name=display_zone), initial_workspace=initial_workspace, hidden_metadata_folders=hidden_metadata_folders, overview=dashboard_overview(stages, clock_coverage, libraries=enabled_libraries, tracking_available=state_error is None, limit=3), dashboard_timezone=display_zone, clock_coverage=clock_coverage, actions=actions, state=state, state_error=state_error, stages=stages, inventory_warnings=inventory_warnings, health_issues=health_issues, run=run, history=history,
-                           preview=preview, season_holding=season_holding, season_check=season_check, season_status=season_status, keep_csrf=(session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if admin_authorized() else None), dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
+                           preview=preview, season_holding=season_holding, season_check=season_check, season_status=season_status, untracked_seasons=untracked, keep_csrf=(session.setdefault('upcoming_csrf', secrets.token_urlsafe(32)) if admin_authorized() else None), dry_run=load_config().get("DRY_RUN", os.environ.get("DRY_RUN", "true")).lower() == "true")
     timings.mark('render')
     app.logger.info('Dashboard timing: %s', timings.header())
     if not isinstance(page, str):
