@@ -106,3 +106,59 @@ def test_title_page_offers_keep_only_to_admins_for_unprotected_non_keep_titles()
     assert 'Keep this title' not in page(None)
     assert 'Keep this title' not in page('t', protected_locally=True)
     assert 'Keep this title' not in page('t', stage='Keep')
+
+
+def _review(plans, tags=()):
+    from app.tv_season_policy import SeasonPlan
+
+    def review(title, settings, load_state):
+        plan = plans[title]
+        if isinstance(plan, Exception):
+            raise plan
+        return {'plan': plan, 'tags': set(tags), 'staged': {}}
+    return review
+
+
+def test_season_preview_lists_stage_and_return_and_flags_unverified():
+    from app.tv_season_policy import SeasonPlan
+    from app.upcoming_seasons import season_preview
+    plans = {'Alpha': SeasonPlan(latest=3, stage=(1, 2)), 'Beta': SeasonPlan(latest=2, restore=(1,)),
+             'Gamma': SeasonPlan(blocked=True), 'Delta': RuntimeError('Sonarr show path could not be verified'),
+             'Epsilon': SeasonPlan(latest=1)}
+    rows, idle, unverified, left = season_preview(plans, settings=dict, load_state=dict, review=_review(plans))
+    assert [(r['title'], r['season'], r['action']) for r in rows] == [
+        ('Alpha', 1, 'Stage'), ('Alpha', 2, 'Stage'), ('Beta', 1, 'Return')]
+    assert unverified == ['Delta', 'Gamma'] and left == []
+    assert [row['title'] for row in idle] == ['Epsilon']
+
+
+def test_season_preview_stops_at_the_time_limit():
+    from app.tv_season_policy import SeasonPlan
+    from app.upcoming_seasons import season_preview
+    plans = {name: SeasonPlan(latest=2, stage=(1,)) for name in ('A', 'B', 'C')}
+    ticks = iter([0, 0, 1000, 1000])
+    rows, _, _, left = season_preview(plans, settings=dict, load_state=dict, review=_review(plans),
+                                      clock=lambda: next(ticks))
+    assert [row['title'] for row in rows] == ['A'] and left == ['B', 'C']
+
+
+def test_local_candidates_are_staged_or_marked_tv_shows(monkeypatch, tmp_path):
+    from app import removal_marks
+    from app.tv_season_policy import ARCHIVE
+    from app.upcoming_seasons import all_tv_titles, local_candidates
+    monkeypatch.setattr(removal_marks, 'MARKS_FILE', tmp_path / 'marks.json')
+    removal_marks.add('TV', 'Marked', by='test', season=2)
+    removal_marks.add('TV', 'Whole Show', by='test')
+    state = {ARCHIVE: {'TV/Staged/1': {}}, 'first_seen': {media_key_for('TV', 'Waiting Show'): 'x'},
+             'in_removal': {media_key_for('TV', 'Leaving'): 'x'}}
+    assert local_candidates(state) == {'Staged', 'Marked'}
+    assert all_tv_titles(state) == {'Waiting Show'}
+
+
+def test_next_scan_season_section_needs_retention_and_never_raises(monkeypatch):
+    from app import upcoming_web
+    assert upcoming_web._season_plans({'ENABLE_TV': 'true'}, {}, thorough=False) is None
+    monkeypatch.setattr(upcoming_web, 'local_candidates', lambda state: {'Show'})
+    monkeypatch.setattr(upcoming_web, 'season_preview', lambda titles, **kw: ([], [], ['Show'], []))
+    plans = upcoming_web._season_plans({'ENABLE_TV': 'true', 'ENABLE_TV_SEASON_RETENTION': 'true'}, {}, thorough=False)
+    assert plans['unverified'] == ['Show'] and plans['checked'] == 1 and not plans['thorough']

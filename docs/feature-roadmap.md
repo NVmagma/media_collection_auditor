@@ -50,7 +50,11 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
    read-only `media_actions_authorized=false`, no scans/actions, no private
    paths, unknown state blocks (503), needs title details; still on top of
    `tv_season_review` read-only per-show preview; per-season preview rows in
-   scan/title lists still open.
+   scan/title lists still open. **Next scan page:** a read-only "TV seasons the next scan could move"
+   section (`app/upcoming_seasons.py`) lists seasons the next live scan could stage or return, using the
+   same planner as Tracking Review. It lists shows with staged seasons or a Remove/Return mark by default;
+   "check all TV shows" also checks Waiting and Keep shows for the `one-season` tag (a Jellyfin lookup per
+   show, time-limited). A show that cannot be verified is listed as skipped, never guessed.
 3. Interruption recovery for season deletion. **Addressed:** Operation Review can cancel, move
    what remains back to Holding, or record a completed deletion. It never deletes media; leftover
    non-video files are removed by hand.

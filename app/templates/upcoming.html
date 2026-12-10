@@ -5,6 +5,18 @@
 <p>Titles whose timers will have run out by <strong>{{ data.at }}</strong>. This is an estimate from saved dates: the scan rechecks Jellyfin, Radarr/Sonarr and every safety gate, and may do less.</p>
 <p class="muted">{% if data.preview %}Preview mode: nothing will be moved or deleted.{% else %}At most {{ data.moves }} action(s) per scan and {{ data.deletions }} deletion per library.{% if not data.deletion %} Permanent deletion is off.{% endif %}{% endif %}</p>
 {% if data.freed %}<p>Deleted in recent recorded scans: about <strong>{{ data.freed }}</strong>.</p>{% endif %}
+{% if data.plans is not none %}
+<section class="settings-section"><h2>TV seasons the next scan could move ({{ data.plans.rows|length }})</h2>
+<p class="muted">{% if data.preview %}Preview mode: nothing will be moved. {% endif %}At most one season per show is moved per scan, and a keep tag on the show overrides every choice below. Each show is checked now with the same read-only planner as Tracking Review.</p>
+{% if data.plans.rows %}<table><thead><tr><th>Show</th><th>Season</th><th>Next scan</th></tr></thead><tbody>
+{% for row in data.plans.rows %}<tr><td>{{ row.title }}</td><td>{{ row.season }}</td><td>{{ row.action }}<br><span class="muted">{{ row.detail }}</span></td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted">No season moves are planned for the {{ data.plans.checked }} show(s) checked.</p>{% endif %}
+{% if data.plans.unverified %}<p class="muted">Could not be verified, so the scan would skip {{ data.plans.unverified|join(', ') }}. Open them in Tracking Review to see why.</p>{% endif %}
+{% if data.plans.idle and data.plans.thorough %}<details><summary>Nothing to do for {{ data.plans.idle|length }} show(s)</summary><ul>{% for row in data.plans.idle %}<li>{{ row.title }}: <span class="muted">{{ row.detail }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% if data.plans.left %}<p class="muted">Stopped at the time limit; {{ data.plans.left }} show(s) were not checked.</p>{% endif %}
+{% if data.plans.thorough %}<p class="muted"><a href="{{ url_for('upcoming.page') }}">Back to shows with staged seasons or season marks</a></p>
+{% else %}<p class="muted">Shows listed here have staged seasons or a Remove or Return mark. Shows with the <code>one-season</code> tag need a Jellyfin check for each show: <a href="{{ url_for('upcoming.page', check='all') }}">check all TV shows</a> (can take a while).</p>{% endif %}</section>
+{% endif %}
 {% if data.seasons is not none %}
 <section class="settings-section"><h2>Staged TV seasons ({{ data.seasons|length }})</h2>
 <p class="muted">{% if data.preview %}Preview mode: nothing will be deleted. {% endif %}At most one season is permanently deleted per scan. A favorite or keep tag on the show, or protecting it, blocks deletion.</p>
