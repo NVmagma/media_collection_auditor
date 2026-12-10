@@ -29,6 +29,15 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 - Opt-in weekly backups with a restore check, run after scheduled and manual live scans.
 - Prometheus `/metrics`, deleted-size record, Grafana dashboard, and alert rules.
 - Faster Overview and Review pages.
+- Decide from the auditor as well as from Jellyfin. Admin-only buttons with CSRF, an origin check and a
+  confirmation: **Protect** (auditor-local protection list), **Keep this title**, **Remove this title or one
+  TV season**, and **Return to show** for a staged season. Remove and Return record an auditor-local mark; they
+  move nothing themselves. The next live scan acts on the mark through the normal Holding and Removal timers
+  and the same safety checks, and deletion still needs its separate consent. Jellyfin tags and favorites keep
+  working, and a keep tag, favorite or protection always wins over a Remove mark. The forget-record action
+  stays approval-gated on Action requests.
+- Leaving Soon page with poster cards, season status per show, a family-message preview, and a Next scan
+  page that previews title moves, season moves, and the reason a season check was skipped.
 
 ## Next priorities
 
@@ -79,20 +88,6 @@ explicitly promoted `ghcr.io/nvmagma/media_collection_auditor:stable` tag.
 
 Also under consideration:
 
-- Decide from the auditor instead of Jellyfin: add a title or season to Keep or Removal (and Restore/Keep
-  for staged ones) from the Library, title and Leaving Soon pages. Requested by the owner 2026-12-09.
-  Design constraints: admin-only with CSRF, a confirmation step, written through the auditor's own state
-  or Jellyfin tags with a re-check under the worker lock, recorded in History, and approval-gated if it
-  moves or deletes media. Protect (auditor-local list) already exists and is the first step.
-  Owner also wants a **Remove** choice next to Keep in the Library Details dialog, including individual TV
-  seasons (requested 2026-12-09). Remove moves media toward Removal, so it is approval-gated like other
-  move/delete actions (request, then approve on Action requests), never a one-click direct move.
-  Jellyfin metadata tags and favorites must keep working alongside this, because family members decide
-  that way (Jellyfin heart = Keep). Auditor decisions add a second path; they never replace the tags or
-  favorites, and a conflict between them resolves to the safer outcome (Keep).
-
-- A Jellyfin "Leaving Soon" view for family accounts.
-- Faster title rendering on Overview and Review.
 - Draining a Removal backlog faster, which needs its own tested rollout.
 
 Not yet verified in a live install: the Grafana dashboard and Prometheus rules.
