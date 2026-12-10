@@ -474,3 +474,13 @@ body.app-shell{padding-top:56px}
 .season-badge{display:inline-block;padding:1px 8px;border-radius:3px;font-size:11px;font-weight:700;background:#444;color:#ddd}.season-staged{background:#ffa500;color:#222}.season-kept{background:#27c24c;color:#102}.season-skipped{background:#f05050;color:#fff}
 
 button.danger-outline{border-color:#f05050;color:#f05050;background:transparent}
+
+/* Phones: wide tables scroll sideways inside their page instead of pushing the whole page wider. */
+@media(max-width:700px){
+.app-shell .table-wrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.app-shell .settings-main table,.app-shell .settings-main .table-wrap table{display:block;overflow-x:auto;max-width:100%}
+.app-shell .settings-main .table-wrap table{display:table;min-width:520px}
+.app-shell .settings-main td,.app-shell .settings-main th{overflow-wrap:anywhere}
+.app-shell .settings-main h1{font-size:18px}
+.app-shell .settings-main button{min-height:34px}
+}
