@@ -3,6 +3,7 @@ import os
 from time import monotonic
 
 from app.failure_diagnostics import failure_details
+from app.season_skip_causes import cause_for
 from app.filesystem_paths import _open_directory
 from app.json_scan_control import KEY
 from app.sonarr_season_monitoring import SonarrSeasonMonitoring
@@ -25,6 +26,9 @@ def _record_skipped(skipped, title, *, season, reason, error=None):
     entry = {'title': title, 'season': season if type(season) is int else None, 'reason': reason}
     if error is not None:
         entry.update(failure_details(error, 'tv_season_retention'))
+        cause = cause_for(error)
+        if cause:
+            entry['cause'] = cause
     skipped.append(entry)
 
 

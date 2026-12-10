@@ -128,7 +128,9 @@ def test_season_preview_lists_stage_and_return_and_flags_unverified():
     rows, idle, unverified, left = season_preview(plans, settings=dict, load_state=dict, review=_review(plans))
     assert [(r['title'], r['season'], r['action']) for r in rows] == [
         ('Alpha', 1, 'Stage'), ('Alpha', 2, 'Stage'), ('Beta', 1, 'Return')]
-    assert unverified == ['Delta', 'Gamma'] and left == []
+    assert [row['title'] for row in unverified] == ['Delta', 'Gamma'] and left == []
+    from app.season_skip_causes import CAUSES
+    assert unverified[0]['detail'] == CAUSES['sonarr_unverified'] and 'Open the show' not in unverified[0]['detail']
     assert [row['title'] for row in idle] == ['Epsilon']
 
 
@@ -159,6 +161,6 @@ def test_next_scan_season_section_needs_retention_and_never_raises(monkeypatch):
     from app import upcoming_web
     assert upcoming_web._season_plans({'ENABLE_TV': 'true'}, {}, thorough=False) is None
     monkeypatch.setattr(upcoming_web, 'local_candidates', lambda state: {'Show'})
-    monkeypatch.setattr(upcoming_web, 'season_preview', lambda titles, **kw: ([], [], ['Show'], []))
+    monkeypatch.setattr(upcoming_web, 'season_preview', lambda titles, **kw: ([], [], [{'title': 'Show', 'detail': 'why'}], []))
     plans = upcoming_web._season_plans({'ENABLE_TV': 'true', 'ENABLE_TV_SEASON_RETENTION': 'true'}, {}, thorough=False)
-    assert plans['unverified'] == ['Show'] and plans['checked'] == 1 and not plans['thorough']
+    assert plans['unverified'][0]['title'] == 'Show' and plans['checked'] == 1 and not plans['thorough']
