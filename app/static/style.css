@@ -427,7 +427,21 @@ body.app-shell{padding-top:56px}
 .app-shell.upcoming-app .settings-section{background:#2a2a2a;border:0;border-radius:3px;padding:12px 16px;margin:0 0 14px}
 .app-shell.upcoming-app .settings-section h2{font-size:15px;margin:0 0 8px}
 .app-shell.upcoming-app table{width:100%}
-.app-shell.upcoming-app td:last-child{min-width:0;width:1%}
+.app-shell.upcoming-app td:last-child{min-width:0}
+.app-shell.upcoming-app td.row-action{white-space:nowrap;text-align:right}
+.app-shell.upcoming-app .next-scan-table{table-layout:fixed;min-width:640px}
+.app-shell.upcoming-app .next-scan-table .col-mid{width:110px}
+.app-shell.upcoming-app .next-scan-table .col-wide{width:170px}
+.app-shell.upcoming-app .next-scan-table .col-text{width:34%}
+.app-shell.upcoming-app .next-scan-table .col-act{width:110px}
+.app-shell.upcoming-app .next-scan-table td{overflow-wrap:anywhere}
+.app-shell.upcoming-app td.wrap{white-space:normal;min-width:160px}
+.app-shell.upcoming-app .tv-holding-group h4{margin:0 0 10px;font-size:16px;font-weight:600}
+.app-shell.upcoming-app .tv-holding-group .stage-count{color:#b8b8b8;font-size:13px;font-weight:400}
+.app-shell.upcoming-app .next-scan-summary{margin:6px 0 16px;padding-bottom:12px}
+.app-shell.upcoming-app a.lifecycle-tab{text-decoration:none;padding:7px 12px;font-size:13px}
+.app-shell.upcoming-app .next-scan-summary{gap:8px}
+.app-shell.upcoming-app .lifecycle-tab:hover{border-color:#70acff}
 @media(max-width:800px){.app-shell.dashboard-app main,.app-shell.dashboard-app.viewing-overview main{margin:10px}.app-shell.dashboard-app.viewing-library main{margin:0}.app-shell.dashboard-app.viewing-overview .run-cards{grid-template-columns:1fr}}
 
 /* Settings and review screens: full width, flat sections, compact fields. */

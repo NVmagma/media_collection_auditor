@@ -13,6 +13,7 @@ from app.leaving_soon_message import leaving_titles
 from app.json_worker_cycle import stage_paths
 from app.tv_season_deletion_policy import validate_season_deletion
 from app.upcoming import due_titles, folder_size, freed_total, scan_time, staged_season_deletions
+from app.upcoming_seasons import all_tv_titles, local_candidates, season_preview
 
 LIMIT = 100
 ADOPT_MESSAGES = {
@@ -28,6 +29,17 @@ ADOPT_MESSAGES = {
     'sonarr_unverified': 'Sonarr could not be verified for this show, so nothing was changed.',
 }
 SIZE_LIMIT = 20
+
+
+def _season_plans(settings, state, *, thorough):
+    """Seasons the next live scan could stage or return, or None while season retention is off."""
+    if settings.get('ENABLE_TV_SEASON_RETENTION', 'false') != 'true' or settings.get('ENABLE_TV') != 'true':
+        return None
+    from app.json_worker_service import settings_snapshot
+    titles = all_tv_titles(state) | local_candidates(state) if thorough else local_candidates(state)
+    rows, idle, unverified, left = season_preview(titles, settings=settings_snapshot, load_state=lambda: state)
+    return {'rows': rows, 'idle': idle, 'unverified': unverified, 'left': len(left), 'thorough': thorough,
+            'checked': len(titles) - len(left)}
 
 
 def create_blueprint(*, is_admin, observations):
@@ -53,8 +65,9 @@ def create_blueprint(*, is_admin, observations):
                     size = None
                 row['size'] = None if size is None else f'{size / 1e9:.1f} GB'
             seasons = staged_season_deletions(state=state, settings=settings, at=at, zone=zone, protected=protected)
+            plans = _season_plans(settings, state, thorough=request.args.get('check') == 'all')
             freed, deleted = freed_total(history)
-            data = {'seasons': None if seasons is None else seasons[:LIMIT], 'freed': f'{freed / 1e9:.1f} GB from {deleted} deletion(s)' if freed else None,
+            data = {'plans': plans, 'seasons': None if seasons is None else seasons[:LIMIT], 'freed': f'{freed / 1e9:.1f} GB from {deleted} deletion(s)' if freed else None,
                     'at': at.strftime('%Y-%m-%d %H:%M'), 'totals': totals,
                     'groups': {name: rows[:LIMIT] for name, rows in groups.items()},
                     'preview': run.get('execution_mode') != 'scheduled_live_moves',
