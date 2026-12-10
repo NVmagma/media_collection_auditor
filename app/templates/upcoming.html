@@ -5,34 +5,40 @@
 <p>Titles whose timers will have run out by <strong>{{ data.at }}</strong>. This is an estimate from saved dates: the scan rechecks Jellyfin, Radarr/Sonarr and every safety gate, and may do less.</p>
 <p class="muted">{% if data.preview %}Preview mode: nothing will be moved or deleted.{% else %}At most {{ data.moves }} action(s) per scan and {{ data.deletions }} deletion per library.{% if not data.deletion %} Permanent deletion is off.{% endif %}{% endif %}</p>
 {% if data.freed %}<p>Deleted in recent recorded scans: about <strong>{{ data.freed }}</strong>.</p>{% endif %}
+{% set groups = [('delete', 'Could be deleted' if data.deletion and not data.preview else 'Waiting in Removal (deletion not active)'), ('removal', 'Could move to Removal'), ('holding', 'Could move to Holding'), ('held', 'Due, but held by the last scan'), ('protected', 'Due, but on your protection list')] %}
+<nav class="lifecycle-tabs next-scan-summary" aria-label="Next scan sections">
+{% for key, heading in groups %}<a class="lifecycle-tab" href="#group-{{ key }}">{{ heading.split(' (')[0] }} <span class="stage-count">{{ data.totals[key] }}</span></a>{% endfor %}
+{% if data.plans is not none %}<a class="lifecycle-tab" href="#group-seasons">TV seasons to move <span class="stage-count">{{ data.plans.rows|length }}</span></a>{% endif %}
+{% if data.seasons is not none %}<a class="lifecycle-tab" href="#group-staged">Staged seasons <span class="stage-count">{{ data.seasons|length }}</span></a>{% endif %}
+</nav>
+{% for key, heading in groups %}
+<section class="settings-section tv-holding-group" id="group-{{ key }}"><h4>{{ heading }} <span class="stage-count">({{ data.totals[key] }})</span></h4>
+{% if data.groups[key] %}<div class="table-wrap"><table class="next-scan-table"><thead><tr><th>Title</th><th class="col-mid">Library</th><th class="col-wide">Days in stage</th><th class="col-act"></th></tr></thead><tbody>
+{% for row in data.groups[key] %}<tr><td class="wrap"><a href="{{ url_for('title_page', library=row.library, title=row.title) }}"><strong>{{ row.title }}</strong></a>{% if row.size %} <span class="muted">about {{ row.size }}</span>{% endif %}{% if row.note %}<br><span class="muted">{{ row.note }}</span>{% endif %}</td><td>{{ row.library }}</td><td>{{ row.age_days }} <span class="muted">({{ row.stage }})</span></td>
+<td class="row-action">{% if csrf and key != 'protected' %}<button type="button" class="protect-title" data-library="{{ row.library }}" data-title="{{ row.title }}">Protect</button>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% if data.totals[key] > data.groups[key]|length %}<p class="muted">Showing the {{ data.groups[key]|length }} oldest.</p>{% endif %}
+{% else %}<p class="empty">None.</p>{% endif %}</section>
+{% endfor %}
 {% if data.plans is not none %}
-<section class="settings-section"><h2>TV seasons the next scan could move ({{ data.plans.rows|length }})</h2>
+<section class="settings-section tv-holding-group" id="group-seasons"><h4>TV seasons the next scan could move <span class="stage-count">({{ data.plans.rows|length }})</span></h4>
 <p class="muted">{% if data.preview %}Preview mode: nothing will be moved. {% endif %}At most one season per show is moved per scan, and a keep tag on the show overrides every choice below. Each show is checked now with the same read-only planner as Tracking Review.</p>
-{% if data.plans.rows %}<table><thead><tr><th>Show</th><th>Season</th><th>Next scan</th></tr></thead><tbody>
-{% for row in data.plans.rows %}<tr><td>{{ row.title }}</td><td>{{ row.season }}</td><td>{{ row.action }}<br><span class="muted">{{ row.detail }}</span></td></tr>{% endfor %}</tbody></table>
-{% else %}<p class="muted">No season moves are planned for the {{ data.plans.checked }} show(s) checked.</p>{% endif %}
-{% if data.plans.unverified %}<p class="muted">Could not be verified, so the scan would skip {{ data.plans.unverified|join(', ') }}. Open them in Tracking Review to see why.</p>{% endif %}
-{% if data.plans.idle and data.plans.thorough %}<details><summary>Nothing to do for {{ data.plans.idle|length }} show(s)</summary><ul>{% for row in data.plans.idle %}<li>{{ row.title }}: <span class="muted">{{ row.detail }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% if data.plans.rows %}<div class="table-wrap"><table class="next-scan-table"><thead><tr><th>Show</th><th class="col-mid">Season</th><th class="col-wide">Next scan</th><th class="col-text">What happens</th></tr></thead><tbody>
+{% for row in data.plans.rows %}<tr><td class="wrap"><a href="{{ url_for('title_page', library='TV', title=row.title) }}"><strong>{{ row.title }}</strong></a></td><td>{{ row.season }}</td><td><span class="season-badge {{ 'season-staged' if row.action == 'Stage' else 'season-kept' }}">{{ row.action }}</span></td><td class="wrap muted">{{ row.detail }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="empty">No season moves are planned for the {{ data.plans.checked }} show(s) checked.</p>{% endif %}
+{% if data.plans.unverified %}<p class="muted"><span class="season-badge season-skipped">Skipped</span> The scan could not verify {{ data.plans.unverified|join(', ') }}, so it would skip {{ 'it' if data.plans.unverified|length == 1 else 'them' }}. Open {{ 'it' if data.plans.unverified|length == 1 else 'them' }} in Tracking Review to see why.</p>{% endif %}
+{% if data.plans.idle and data.plans.thorough %}<details><summary>Nothing to do for {{ data.plans.idle|length }} show(s)</summary><div class="table-wrap"><table class="next-scan-table"><thead><tr><th>Show</th><th class="col-text">Why</th></tr></thead><tbody>{% for row in data.plans.idle %}<tr><td class="wrap">{{ row.title }}</td><td class="wrap muted">{{ row.detail }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
 {% if data.plans.left %}<p class="muted">Stopped at the time limit; {{ data.plans.left }} show(s) were not checked.</p>{% endif %}
 {% if data.plans.thorough %}<p class="muted"><a href="{{ url_for('upcoming.page') }}">Back to shows with staged seasons or season marks</a></p>
-{% else %}<p class="muted">Shows listed here have staged seasons or a Remove or Return mark. Shows with the <code>one-season</code> tag need a Jellyfin check for each show: <a href="{{ url_for('upcoming.page', check='all') }}">check all TV shows</a> (can take a while).</p>{% endif %}</section>
+{% else %}<p class="muted">Listed here: shows with staged seasons or a Remove or Return mark. Shows with the <code>one-season</code> tag need a Jellyfin check for each show: <a href="{{ url_for('upcoming.page', check='all') }}">check all TV shows</a> (can take a while).</p>{% endif %}</section>
 {% endif %}
 {% if data.seasons is not none %}
-<section class="settings-section"><h2>Staged TV seasons ({{ data.seasons|length }})</h2>
+<section class="settings-section tv-holding-group" id="group-staged"><h4>Staged TV seasons <span class="stage-count">({{ data.seasons|length }})</span></h4>
 <p class="muted">{% if data.preview %}Preview mode: nothing will be deleted. {% endif %}At most one season is permanently deleted per scan. A favorite or keep tag on the show, or protecting it, blocks deletion.</p>
-{% if data.seasons %}<table><thead><tr><th>Show</th><th>Season</th><th>Eligible from</th><th></th></tr></thead><tbody>
-{% for row in data.seasons %}<tr><td>{{ row.title }}</td><td>{{ row.season }}</td><td>{{ row.when }}<br><span class="muted">{% if row.protected %}On your protection list; not deleted.{% elif row.due %}Could be deleted by the next scan.{% else %}Not yet.{% endif %}</span></td>
-<td>{% if csrf and not row.protected %}<button type="button" class="protect-title" data-library="{{ row.library }}" data-title="{{ row.title }}">Protect</button>{% endif %}</td></tr>{% endfor %}</tbody></table>
-{% else %}<p class="muted">None.</p>{% endif %}</section>
+{% if data.seasons %}<div class="table-wrap"><table class="next-scan-table"><thead><tr><th>Show</th><th class="col-mid">Season</th><th class="col-wide">Eligible from</th><th class="col-text">Next scan</th><th class="col-act"></th></tr></thead><tbody>
+{% for row in data.seasons %}<tr><td class="wrap"><strong>{{ row.title }}</strong></td><td>{{ row.season }}</td><td>{{ row.when }}</td><td class="wrap muted">{% if row.protected %}On your protection list; not deleted.{% elif row.due %}Could be deleted by the next scan.{% else %}Not yet.{% endif %}</td>
+<td class="row-action">{% if csrf and not row.protected %}<button type="button" class="protect-title" data-library="{{ row.library }}" data-title="{{ row.title }}">Protect</button>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="empty">None.</p>{% endif %}</section>
 {% endif %}
-{% for key, heading in [('delete', 'Could be deleted' if data.deletion and not data.preview else 'Waiting in Removal (deletion not active)'), ('removal', 'Could move to Removal'), ('holding', 'Could move to Holding'), ('held', 'Due, but held by the last scan'), ('protected', 'Due, but on your protection list')] %}
-<section class="settings-section"><h2>{{ heading }} ({{ data.totals[key] }})</h2>
-{% if data.groups[key] %}<table><thead><tr><th>Library</th><th>Title</th><th>Days in stage</th><th></th></tr></thead><tbody>
-{% for row in data.groups[key] %}<tr><td>{{ row.library }}</td><td><a href="{{ url_for('title_page', library=row.library, title=row.title) }}">{{ row.title }}</a>{% if row.size %} <span class="muted">about {{ row.size }}</span>{% endif %}{% if row.note %}<br><span class="muted">{{ row.note }}</span>{% endif %}</td><td>{{ row.age_days }} ({{ row.stage }})</td>
-<td>{% if csrf and key != 'protected' %}<button type="button" class="protect-title" data-library="{{ row.library }}" data-title="{{ row.title }}">Protect</button>{% endif %}</td></tr>{% endfor %}</tbody></table>
-{% if data.totals[key] > data.groups[key]|length %}<p class="muted">Showing the {{ data.groups[key]|length }} oldest.</p>{% endif %}
-{% else %}<p class="muted">None.</p>{% endif %}</section>
-{% endfor %}
 {% endif %}<p><a href="/">Return to dashboard</a></p></main></div>
 {% if csrf %}<script>
 document.addEventListener('click', async function (event) {
