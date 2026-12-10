@@ -23,3 +23,6 @@ __pycache__/
 
 # Local agent session handoff note; never push to the repo.
 memory/
+
+# Opencode config
+opencode.jsonc
