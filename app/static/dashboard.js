@@ -191,7 +191,7 @@ if (seasonButton) seasonButton.addEventListener('click', async () => {
 document.querySelectorAll('.adopt-season').forEach(button => button.addEventListener('click', async () => {
   const giveBack = button.dataset.return === '1';
   const what = giveBack
-    ? 'Return "' + button.dataset.name + '" to "' + button.dataset.show + '"? It is adopted first, then the next live scan moves it back into the show folder after the usual checks (one season per show per scan). If the show has the one-season tag, a later scan may stage an older season again.'
+    ? 'Return "' + button.dataset.name + '" to "' + button.dataset.show + '"? If it is not tracked yet it is adopted first. The next live scan then moves it back into the show folder after the usual checks (one season per show per scan). If the show has the one-season tag, a later scan may stage an older season again.'
     : 'Adopt "' + button.dataset.name + '" of "' + button.dataset.show + '"? Nothing is moved. It is recorded as a staged season with a fresh grace period, and Sonarr is set not to monitor that season.';
   if (!confirm(what)) return;
   button.disabled = true;

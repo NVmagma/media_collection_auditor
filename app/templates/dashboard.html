@@ -244,10 +244,10 @@
           {% if season_rows %}
           <p class="muted">Grace periods follow the current Holding Days setting. Automatic deletion requires separate consent.</p>
           <div class="table-wrap"><table>
-            <thead><tr><th>Show</th><th>Season</th><th>Staged since</th><th>Grace period ends</th></tr></thead>
+            <thead><tr><th>Show</th><th>Season</th><th>Staged since</th><th>Grace period ends</th><th></th></tr></thead>
             <tbody>{% for season in season_rows %}
             <tr data-media-title="{{ season.title }}"><td>{{ season.title }}</td><td>{{ season.season }}</td><td>{{ season.staged_display }}</td>
-              <td>{{ season.grace_ends_display or 'Unavailable' }}{% if season.grace_ended %} · Ended{% endif %}</td></tr>
+              <td>{{ season.grace_ends_display or 'Unavailable' }}{% if season.grace_ended %} · Ended{% endif %}</td><td>{% if viewer.admin and keep_csrf %}<button type="button" class="adopt-season" data-return="1" data-show="{{ season.title }}" data-name="Season {{ season.season }}" data-csrf="{{ keep_csrf }}">Return to show</button>{% endif %}</td></tr>
             {% endfor %}</tbody>
           </table></div>
           <div class="media-poster-list hidden-section" aria-label="Seasons Leaving Soon poster view">
@@ -259,6 +259,7 @@
                 <span class="media-stage-label">Season {{ season.season }}</span>
                 <p>Staged since {{ season.staged_display }}</p>
                 <p>Grace period ends {{ season.grace_ends_display or '—' }}{% if season.grace_ended %} · Ended{% endif %}</p>
+                {% if viewer.admin and keep_csrf %}<button type="button" class="adopt-season" data-return="1" data-show="{{ season.title }}" data-name="Season {{ season.season }}" data-csrf="{{ keep_csrf }}">Return to show</button>{% endif %}
               </div>
             </article>
             {% endfor %}
