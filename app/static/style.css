@@ -435,6 +435,8 @@ body.app-shell{padding-top:56px}
 .app-shell.upcoming-app .next-scan-table .col-text{width:34%}
 .app-shell.upcoming-app .next-scan-table .col-act{width:110px}
 .app-shell.upcoming-app .next-scan-table td{overflow-wrap:anywhere}
+.app-shell.upcoming-app .why-table th:first-child{width:240px}
+.app-shell.upcoming-app .why-table .col-text{width:auto}
 .app-shell.upcoming-app td.wrap{white-space:normal;min-width:160px}
 .app-shell.upcoming-app .tv-holding-group h4{margin:0 0 10px;font-size:16px;font-weight:600}
 .app-shell.upcoming-app .tv-holding-group .stage-count{color:#b8b8b8;font-size:13px;font-weight:400}
