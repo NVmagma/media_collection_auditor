@@ -21,6 +21,7 @@ from pathlib import Path
 from flask import Flask, render_template, request, Response, redirect, url_for, session, g, send_file, make_response
 
 from app.unraid_setup import authenticate
+from app.data_folder import data_folder_problem
 from app.stage_entries import is_housekeeping
 from app.media_libraries import configured_media_libraries, media_key_for, media_library_for, split_media_key
 from lifecycle_decisions import decide
@@ -30,6 +31,7 @@ from audit_history import read_history
 from manual_rescue import rescue_title
 from auth import session_key, jellyfin_login, current_user, store_token, discard_token, verify_user
 from run_control import snapshot, request_run
+import config_store
 from config_store import FIELDS, KEYS, SECRETS, BOOLS, DEFAULTS, FIELD_HELP, load_config, save_config, validate, redacted_config, setting
 from integration_api import authorize_summary, authorize_action, action_api_enabled, read_only_service_enabled
 from integration_status import (selected_backup_status, selected_scan_capture, project_scan_capture, read_selected_coverage, selected_run_snapshot, selected_run_history, selected_audit_status_report, audit_status_report, collect_widget_media_index, widget_media_urls, widget_media_base,
@@ -52,6 +54,13 @@ def require_login():
         'integration_coverage','integration_scan_history','integration_proposals','integration_backup_status',
         'integration_bottlenecks','integration_title_lookup','integration_title_search','health'):
         return {'status':'read_only_service'},404
+    # Without the data folder, saved tokens and accounts cannot be trusted, so answer before using them.
+    if request.endpoint not in ('health','static','login_background'):
+        problem = data_folder_problem(config_store.CONFIG_FILE)
+        if problem:
+            if request.path.startswith('/api/') or request.endpoint == 'metrics':
+                return {'ok':False,'status':'storage_unavailable','message':'The data folder cannot be read.'},503
+            return render_template('data_unavailable.html',problem=problem),503
     if request.endpoint == 'metrics':
         # Scrapers use the read-only token; dashboard sessions do not apply.
         return authorize_summary(request.headers.get('Authorization'))
